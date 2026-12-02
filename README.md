@@ -44,6 +44,10 @@ through a GitHub repository of your own.
   export, or a folder of music files, such as your CD rips or downloads, whose
   albums are added as ones you own, in the format you pick. Export your
   collection as JSON or CSV, for a backup or a spreadsheet.
+- **Something to play, and more:** let it pick an album you own at random,
+  from those shown, see your collection's stats, by format, decade, artist
+  and the year you added them, and share your wishlist as a list to send to
+  someone or paste anywhere.
 - **All your devices:** install it on your phone or computer, use it offline,
   and keep the same collection everywhere with
   [sync](#sync-across-devices).

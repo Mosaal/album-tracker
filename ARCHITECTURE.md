@@ -139,6 +139,7 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 | `albumFormats.ts`  | The five formats, their labels, and the names files use for them                                                                                                           |
 | `albumYears.ts`    | Reads years, and works out decades                                                                                                                                         |
 | `albumBarcodes.ts` | Reads barcodes, and tells whether two are the same                                                                                                                         |
+| `albumStats.ts`    | Counts the albums owned by format, decade, artist and the year they were added, for the stats                                                                              |
 | `albumList.ts`     | Searches, filters, sorts and groups the albums for the screen, and lists the artists and decades to filter by                                                              |
 | `timestamps.ts`    | Reads and compares dates, and picks the time to record a change at                                                                                                         |
 
@@ -167,6 +168,7 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 | `json.ts`         | Writes and reads JSON exports                                                          |
 | `csv.ts`          | Writes and reads CSV files, including Discogs collection exports                       |
 | `downloads.ts`    | Saves an export as a file named with the date                                          |
+| `wishlist.ts`     | Writes the wishlist as plain text, to share                                            |
 | `musicTags.ts`    | Reads the tags of music files, with music-metadata, which it loads when first needed   |
 | `musicLibrary.ts` | Puts the tracks of a music folder together into albums, and says which look incomplete |
 
@@ -206,38 +208,39 @@ Each component has a folder with an `index.tsx`, and some an `index.test.tsx`.
 `MusicFolderDialog`, which `App.tsx` loads the first time it's opened. The rest
 are parts of those.
 
-| Component            | What it is                                                                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Layout`             | The theme, the header (name, version, sync icon and theme menu) and the page background. `theme.ts` beside it has the theme overrides, and `pinPage.ts` holds the page still behind dialogs |
-| `AlbumFilters`       | Search, sort, grouping, the status, format, artist and decade filters, and the album count                                                                                                  |
-| `AlbumViewToggle`    | Grid or list                                                                                                                                                                                |
-| `AlbumSection`       | A heading and its albums, when they're grouped. A long collection only uses the heading                                                                                                     |
-| `AlbumView`          | The albums shown, as a grid or a list, in sections when grouped. A long collection only has the rows near the screen built                                                                  |
-| `MoreActionsMenu`    | The ⋯ menu: select albums, sync, export, import and settings                                                                                                                                |
-| `MusicFolderDialog`  | Imports the albums in a folder of music files: choose the folder, read it, pick the format and the albums                                                                                   |
-| `AlbumCard`          | An album in the grid                                                                                                                                                                        |
-| `AlbumRow`           | An album in the list                                                                                                                                                                        |
-| `AlbumByline`        | The artist and year, like "Miles Davis · 1959"                                                                                                                                              |
-| `CoverImage`         | A cover that fades in once it has loaded, wherever covers show. Loads the Cover Art Archive's and Apple Music's with CORS, so they can be kept offline                                      |
-| `AlbumStatusSwitch`  | Owned or wishlisted, switched in one click                                                                                                                                                  |
-| `AlbumNotesButton`   | Shows an album's notes in a popover                                                                                                                                                         |
-| `AlbumActionButtons` | The edit and delete buttons                                                                                                                                                                 |
-| `AlbumCheckbox`      | Picks an album in selection mode                                                                                                                                                            |
-| `SelectionBar`       | What to do with the selected albums                                                                                                                                                         |
-| `AlbumDetailsDialog` | An album's page, with its tracks and where to listen. `useAlbumDetails.ts` beside it looks the tracks up                                                                                    |
-| `AlbumFormModal`     | The add and edit dialog                                                                                                                                                                     |
-| `AlbumCoverField`    | The cover field, and the cover search                                                                                                                                                       |
-| `BarcodeScanDialog`  | The camera or a typed number, and the barcode lookup. Its `ScanPanel` is shared with `BarcodeCheckDialog`                                                                                   |
-| `BarcodeCheckDialog` | Says whether each album scanned is in the collection, and adds it or marks it owned                                                                                                         |
-| `SettingsDialog`     | The grid density and the format for new albums                                                                                                                                              |
-| `SyncSetupDialog`    | Connects to a repository, as a new setup or with a setup code                                                                                                                               |
-| `SyncSettingsDialog` | The sync status, Sync now, the setup code, the token and Disconnect                                                                                                                         |
-| `SyncStatusButton`   | The sync icon in the header                                                                                                                                                                 |
-| `CoverFinderStatus`  | How finding covers is going, as a ring in the header, with **Stop**                                                                                                                         |
-| `UpdatePrompt`       | Registers the service worker, and offers each new version as soon as it's ready. `watchForUpdates.ts` beside it does the watching                                                           |
-| `ThemeMenu`          | The theme button in the header, with Light, Dark and System to pick from                                                                                                                    |
-| `ExternalLink`       | A link that opens in a new tab                                                                                                                                                              |
-| `formRules.ts`       | Form checks the sync dialogs share                                                                                                                                                          |
+| Component               | What it is                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Layout`                | The theme, the header (name, version, sync icon and theme menu) and the page background. `theme.ts` beside it has the theme overrides, and `pinPage.ts` holds the page still behind dialogs |
+| `AlbumFilters`          | Search, sort, grouping, the status, format, artist and decade filters, and the album count                                                                                                  |
+| `AlbumViewToggle`       | Grid or list                                                                                                                                                                                |
+| `AlbumSection`          | A heading and its albums, when they're grouped. A long collection only uses the heading                                                                                                     |
+| `AlbumView`             | The albums shown, as a grid or a list, in sections when grouped. A long collection only has the rows near the screen built                                                                  |
+| `MoreActionsMenu`       | The ⋯ menu: select albums, sync, pick an album to play, stats, share the wishlist, export, import and settings. Shares and exports itself                                                   |
+| `CollectionStatsDialog` | What the collection holds, as bars                                                                                                                                                          |
+| `MusicFolderDialog`     | Imports the albums in a folder of music files: choose the folder, read it, pick the format and the albums                                                                                   |
+| `AlbumCard`             | An album in the grid                                                                                                                                                                        |
+| `AlbumRow`              | An album in the list                                                                                                                                                                        |
+| `AlbumByline`           | The artist and year, like "Miles Davis · 1959"                                                                                                                                              |
+| `CoverImage`            | A cover that fades in once it has loaded, wherever covers show. Loads the Cover Art Archive's and Apple Music's with CORS, so they can be kept offline                                      |
+| `AlbumStatusSwitch`     | Owned or wishlisted, switched in one click                                                                                                                                                  |
+| `AlbumNotesButton`      | Shows an album's notes in a popover                                                                                                                                                         |
+| `AlbumActionButtons`    | The edit and delete buttons                                                                                                                                                                 |
+| `AlbumCheckbox`         | Picks an album in selection mode                                                                                                                                                            |
+| `SelectionBar`          | What to do with the selected albums                                                                                                                                                         |
+| `AlbumDetailsDialog`    | An album's page, with its tracks and where to listen. `useAlbumDetails.ts` beside it looks the tracks up                                                                                    |
+| `AlbumFormModal`        | The add and edit dialog                                                                                                                                                                     |
+| `AlbumCoverField`       | The cover field, and the cover search                                                                                                                                                       |
+| `BarcodeScanDialog`     | The camera or a typed number, and the barcode lookup. Its `ScanPanel` is shared with `BarcodeCheckDialog`                                                                                   |
+| `BarcodeCheckDialog`    | Says whether each album scanned is in the collection, and adds it or marks it owned                                                                                                         |
+| `SettingsDialog`        | The grid density and the format for new albums                                                                                                                                              |
+| `SyncSetupDialog`       | Connects to a repository, as a new setup or with a setup code                                                                                                                               |
+| `SyncSettingsDialog`    | The sync status, Sync now, the setup code, the token and Disconnect                                                                                                                         |
+| `SyncStatusButton`      | The sync icon in the header                                                                                                                                                                 |
+| `CoverFinderStatus`     | How finding covers is going, as a ring in the header, with **Stop**                                                                                                                         |
+| `UpdatePrompt`          | Registers the service worker, and offers each new version as soon as it's ready. `watchForUpdates.ts` beside it does the watching                                                           |
+| `ThemeMenu`             | The theme button in the header, with Light, Dark and System to pick from                                                                                                                    |
+| `ExternalLink`          | A link that opens in a new tab                                                                                                                                                              |
+| `formRules.ts`          | Form checks the sync dialogs share                                                                                                                                                          |
 
 ### `src/test` and `src/utils`
 
@@ -424,8 +427,8 @@ album** and `MoreActionsMenu` on the other; `SelectionBar` in selection mode; an
 grid or `AlbumRow`s in a list. When they're grouped, `groupAlbums` splits them
 into sections, each under a heading, with a divider between them. The
 dialogs come last: `AlbumDetailsDialog`, `BarcodeCheckDialog`,
-`AlbumFormModal`, `SyncSetupDialog`, `SyncSettingsDialog`, `SettingsDialog` and
-`MusicFolderDialog`. The last is loaded with `lazy()` and
+`CollectionStatsDialog`, `AlbumFormModal`, `SyncSetupDialog`,
+`SyncSettingsDialog`, `SettingsDialog` and `MusicFolderDialog`. The last is loaded with `lazy()` and
 only rendered once it's first opened, so its code, about 10 kB compressed,
 isn't part of the main bundle.
 
@@ -466,6 +469,17 @@ Some details:
   it while the page closes, so the dialog doesn't empty as it animates out.
   **Edit** closes the page and opens the edit form. See
   [Album pages](#album-pages).
+- **Pick something to play,** in the ⋯ menu, opens the page of an album owned,
+  at random: one of those shown, so a filter for vinyl picks a record, or of
+  all those owned when none are shown, and not the one just shown. Opened that
+  way, the page has **Pick another**. `Math.random` is only called when a pick
+  is asked for, never while rendering.
+- **Collection stats,** in the ⋯ menu, come from `collectionStats`
+  (`albums/albumStats.ts`): how many are owned and wishlisted, then those
+  owned by format, by decade, the top 10 artists, and how many were added each
+  year, from `addedAt`, so albums from before the app kept dates aren't
+  counted there. Albums without a format or a year come last. The bars are
+  plain CSS, with the counts beside them for screen readers.
 - **The add and edit form** wraps the whole dialog in its `Form`, through
   `modalRender`, so Enter and the button in the footer submit it, and the footer
   can see the fields. A click outside doesn't close it, so a half-filled form
@@ -724,6 +738,10 @@ These are all in the ⋯ menu, `MoreActionsMenu`.
   URL, Notes and Barcode. It starts with a byte order mark, so Excel reads it as UTF-8.
   Cells that spreadsheets would run as formulas, like ones starting with `=`,
   get an apostrophe in front, and importing takes it off again.
+- **Share wishlist…** writes the wishlist as plain text (`createWishlistText`),
+  one album a line, by artist, with the year and format, and hands it to the
+  device's share sheet (`navigator.share`), or copies it where there's none.
+  Cancelling the share sheet does nothing more.
 - **The files** are named `album-tracker-YYYY-MM-DD`, with the local date. They
   download through a temporary object URL, which is kept for 40 seconds because
   Safari can still be reading it after the click.

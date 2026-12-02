@@ -25,6 +25,7 @@ import {
   AlbumView,
   AlbumViewToggle,
   BarcodeCheckDialog,
+  CollectionStatsDialog,
   CoverFinderStatus,
   Layout,
   MoreActionsMenu,
@@ -95,6 +96,9 @@ export default function App() {
   const [shownAlbumId, setShownAlbumId] = useState<string>();
   const [isAlbumPageOpen, setIsAlbumPageOpen] = useState(false);
   const shownAlbum = albums.find((album) => album.id === shownAlbumId);
+  // Whether the album shown was picked at random, so another can be.
+  const [isPicked, setIsPicked] = useState(false);
+  const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isCheckingBarcodes, setIsCheckingBarcodes] = useState(false);
   // Rendered inside Layout below, so dialogs and messages pick up the theme.
   const [modal, modalContextHolder] = Modal.useModal();
@@ -185,8 +189,26 @@ export default function App() {
 
   const openAlbumPage = useCallback((album: Album) => {
     setShownAlbumId(album.id);
+    setIsPicked(false);
     setIsAlbumPageOpen(true);
   }, []);
+
+  // One of the albums owned that are shown, or of all those owned when none
+  // are, and not the one just shown, if there's another.
+  const pickAlbum = () => {
+    const owned = (list: Album[]) =>
+      list.filter((album) => album.status === "owned");
+    const shown = owned(visibleAlbums);
+    const candidates = shown.length > 0 ? shown : owned(albums);
+    const others = candidates.filter((album) => album.id !== shownAlbumId);
+    const pool = others.length > 0 ? others : candidates;
+    const album = pool[Math.floor(Math.random() * pool.length)];
+    if (album) {
+      setShownAlbumId(album.id);
+      setIsPicked(true);
+      setIsAlbumPageOpen(true);
+    }
+  };
 
   const handleFormSubmit = (input: AlbumInput) => {
     if (editingAlbum) {
@@ -412,6 +434,8 @@ export default function App() {
                 onImportMusicFolder={() => setIsMusicFolderOpen(true)}
                 onSelectAlbums={() => setSelectedIds(new Set())}
                 onFindMissingCovers={findMissingCovers}
+                onPickAlbum={pickAlbum}
+                onOpenStats={() => setIsStatsOpen(true)}
                 isSyncConnected={isSyncConnected}
                 onOpenSync={() =>
                   setSyncDialog(isSyncConnected ? "settings" : "setup")
@@ -480,7 +504,13 @@ export default function App() {
           openEditForm(album);
         }}
         onStatusChange={changeStatus}
+        onPickAnother={isPicked ? pickAlbum : undefined}
         onClose={() => setIsAlbumPageOpen(false)}
+      />
+      <CollectionStatsDialog
+        open={isStatsOpen}
+        albums={albums}
+        onClose={() => setIsStatsOpen(false)}
       />
       <BarcodeCheckDialog
         open={isCheckingBarcodes}
