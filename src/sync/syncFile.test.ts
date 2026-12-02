@@ -20,6 +20,7 @@ const KIND_OF_BLUE: Album = {
   artist: "Miles Davis",
   format: "vinyl",
   addedAt: "2026-01-01T09:00:00.000Z",
+  barcode: "5099749523825",
   year: 1959,
 };
 const IN_RAINBOWS: Album = {
@@ -54,7 +55,7 @@ describe("the sync file", () => {
 
     expect(text).toBe(`{
   "format": "album-tracker",
-  "version": 2,
+  "version": 3,
   "albums": [
     {
       "id": "1",
@@ -62,6 +63,7 @@ describe("the sync file", () => {
       "artist": "Miles Davis",
       "year": 1959,
       "format": "vinyl",
+      "barcode": "5099749523825",
       "status": "owned",
       "notes": "Mono, from my dad",
       "addedAt": "2026-01-01T09:00:00.000Z",
@@ -169,7 +171,7 @@ describe("the sync file", () => {
   it("refuses a file from a newer version of the app", () => {
     const text = JSON.stringify({
       format: "album-tracker",
-      version: 3,
+      version: 4,
       albums: [],
     });
 

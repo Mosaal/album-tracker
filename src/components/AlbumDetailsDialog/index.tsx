@@ -219,6 +219,11 @@ function AlbumPage({ album, onStatusChange }: AlbumPageProps) {
             <AlbumStatusSwitch album={album} onChange={onStatusChange} />
             {album.format && <Tag>{FORMAT_LABELS[album.format]}</Tag>}
           </Flex>
+          {album.barcode && (
+            <Typography.Text type="secondary">
+              Barcode {album.barcode}
+            </Typography.Text>
+          )}
           {album.notes && <p className={styles.notes}>{album.notes}</p>}
         </Flex>
       </div>
