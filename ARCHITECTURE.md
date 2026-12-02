@@ -141,12 +141,12 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 
 ### `src/api`: the outside services
 
-| File               | What it does                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------ |
-| `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and the helpers the two files below share     |
-| `coverArt.ts`      | Finds covers by title and artist, and picks out the one for an album                 |
-| `barcodeLookup.ts` | Finds an album by its barcode                                                        |
-| `github.ts`        | A small GitHub client: open a repository, read and save a file, and explain failures |
+| File               | What it does                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and the helpers the two files below share         |
+| `coverArt.ts`      | Finds covers by title and artist, for one album or ten at once, and picks out an album's |
+| `barcodeLookup.ts` | Finds an album by its barcode                                                            |
+| `github.ts`        | A small GitHub client: open a repository, read and save a file, and explain failures     |
 
 ### `src/barcodes`: reading barcodes
 
@@ -167,9 +167,9 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 
 ### `src/covers`: finding missing covers
 
-| File             | What it does                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
-| `coverFinder.ts` | Looks up covers for albums without one, in the background, about one a second, and saves them as it goes |
+| File             | What it does                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `coverFinder.ts` | Looks up covers for albums without one, in the background, ten albums a search and a search a second, and saves them as it goes |
 
 ### `src/sync`: syncing through GitHub
 
@@ -550,26 +550,36 @@ that still have none. Both hand the albums to the cover finder,
 `createCoverFinder` (`covers/coverFinder.ts`), which works in the background
 while the app is open:
 
-- **One album at a time,** at least 1.1 seconds apart, as MusicBrainz asks for
-  one request a second. Each album is read from the store when its turn comes,
-  so one deleted, or given a cover, meanwhile is skipped.
-- **Only the same album's cover.** `findCover` (`api/coverArt.ts`) searches
-  for the album's title without its edition (`withoutEdition` drops
-  "(Remastered 2009)", "[Deluxe Edition]", " - EP" and the like), then keeps
-  the results whose title and artist match its own, ignoring accents, case,
-  punctuation, "&" and a leading "The" (`matchCovers`). The year closest to
-  the album's comes first, which picks the right one of Weezer's albums called
-  "Weezer". Nothing else is taken: a wrong cover is worse than none.
+- **Ten albums a search,** at least 1.1 seconds apart, as MusicBrainz asks for
+  one request a second. `findCovers` (`api/coverArt.ts`) searches for up to
+  ten albums at once, needing every word of each title, so that each finds
+  only a few results and they nearly always all come back. An album that
+  search didn't find, or found without a cover when not every result came
+  back, is looked up again by itself, with `findCover` and the usual search,
+  which still finds a title with a word that differs, like "&" for "and". In
+  a test of 100 albums, that was 14 searches instead of 100, with the same
+  covers found. Albums are read from the store when their turn comes, so one
+  deleted, or given a cover, meanwhile is skipped.
+- **Only the same album's cover.** Both search for the album's title without
+  its edition (`withoutEdition` drops "(Remastered 2009)", "[Deluxe Edition]",
+  " - EP" and the like), then keep the results whose title and artist match its
+  own, ignoring accents, case, punctuation, "&" and a leading "The"
+  (`matchCovers`). An album comes before a single, an EP or a live recording
+  of the same name, then the year closest to the album's, which picks the
+  right one of Weezer's albums called "Weezer". Searches rank results
+  differently, so the order never rests on theirs alone. Nothing else is
+  taken: a wrong cover is worse than none.
 - **Only covers that exist.** It asks the Cover Art Archive for the cover with
   `HEAD` and `redirect: "manual"`: the archive redirects to images it has,
   which the browser hides as an opaque redirect without following it, and
-  answers 404 otherwise. It checks up to 3 matches.
+  answers 404 otherwise. It checks up to 3 matches for each album, and all the
+  albums of a search at once.
 - **Saved in batches,** once 20 covers are waiting or 30 seconds after the last
   save, and at the end. Each save is one change to the store, so the screen
   and sync redo their work a few times rather than once per album. A cover
   isn't saved over one set meanwhile.
 - **When MusicBrainz stays busy** after its own retries, the finder waits 30
-  seconds, then a minute, then two, trying the same album each time, and stops
+  seconds, then a minute, then two, trying the same albums each time, and stops
   if it's still busy. Offline, it stops straight away. The covers found are
   kept either way, and running it again carries on: only albums without a
   cover are looked up.
@@ -1210,7 +1220,7 @@ default, and listen for `storage` events if open tabs should follow.
 | Music folders read in the browser, from their tags          | Nothing is uploaded, and no server is needed                                            | Files with poor tags fall back to folder names, and some albums need fixing by hand afterwards |
 | Covers for music folders from their MusicBrainz ids, first  | They're exact, and need no search                                                       | Albums whose files have no ids wait for the cover finder                                       |
 | Missing covers only when the title and artist match         | A wrong cover is worse than none                                                        | Albums named differently from MusicBrainz get none, and need **Find covers** by hand           |
-| One cover lookup a second                                   | MusicBrainz asks for it, and turns busier clients away                                  | A big library takes a while: about 7 minutes for 400 albums                                    |
+| One MusicBrainz search a second, for up to ten albums       | MusicBrainz asks for it, and turns busier clients away                                  | A big library still takes a while: about a minute and a half for 400 albums                    |
 | Deploy on release, not on merge                             | The site is always a released version                                                   | Merged changes wait for the next release                                                       |
 | New versions offered, not forced                            | Reloading by itself could throw away a half-filled form                                 | The old version runs until you reload                                                          |
 | The Cover Art Archive's covers loaded with CORS             | The service worker sees real answers, so it keeps only covers, at their real size       | A cover site that stopped allowing CORS would need taking off the list in `CoverImage`         |

@@ -33,7 +33,7 @@ import {
   SyncStatusButton,
   UpdatePrompt,
 } from "./components";
-import { describeCoverSearch, LOOKUP_EVERY_MS } from "./covers/coverFinder";
+import { describeCoverSearch, estimateCoverSearch } from "./covers/coverFinder";
 import { useAlbums, useCoverFinder, useGitHubSync, useSettings } from "./hooks";
 import {
   Album,
@@ -301,10 +301,10 @@ export default function App() {
 
   const findMissingCovers = () => {
     const ids = albums.filter((album) => !album.coverUrl).map(({ id }) => id);
-    const minutes = Math.round((ids.length * LOOKUP_EVERY_MS) / 60_000);
+    const minutes = Math.round(estimateCoverSearch(ids.length) / 60_000);
     modal.confirm({
       title: `Find covers for ${albumCount(ids.length)}?`,
-      content: `Album Tracker looks each one up on MusicBrainz, about one a second, so it takes ${
+      content: `Album Tracker looks them up on MusicBrainz, ten at a time, so it takes ${
         minutes < 1
           ? "under a minute"
           : `about ${minutes} minute${minutes === 1 ? "" : "s"}`
