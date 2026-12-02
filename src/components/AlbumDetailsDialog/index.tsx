@@ -5,6 +5,7 @@ import {
   EditOutlined,
   PictureOutlined,
   SpotifyOutlined,
+  SwapOutlined,
   YoutubeOutlined,
 } from "@ant-design/icons";
 import { createStyles } from "antd-style";
@@ -251,6 +252,8 @@ interface AlbumDetailsDialogProps {
   album?: Album;
   onEdit: (album: Album) => void;
   onStatusChange: (album: Album, status: Album["status"]) => void;
+  /** Shows another album, picked at random, when this one was. */
+  onPickAnother?: () => void;
   onClose: () => void;
 }
 
@@ -263,6 +266,7 @@ export function AlbumDetailsDialog({
   album,
   onEdit,
   onStatusChange,
+  onPickAnother,
   onClose,
 }: AlbumDetailsDialogProps) {
   return (
@@ -276,6 +280,11 @@ export function AlbumDetailsDialog({
       footer={
         album && (
           <>
+            {onPickAnother && (
+              <Button icon={<SwapOutlined />} onClick={onPickAnother}>
+                Pick another
+              </Button>
+            )}
             <Button icon={<EditOutlined />} onClick={() => onEdit(album)}>
               Edit
             </Button>
