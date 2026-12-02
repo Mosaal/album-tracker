@@ -34,12 +34,16 @@ const appearedAt = new WeakMap<HTMLImageElement, number>();
 // Sites that let covers be fetched with CORS, through all their redirects. The
 // service worker can then see whether a cover loaded and how big it is, so it
 // keeps far more of them offline (see vite.config.ts). Anywhere else might not
-// allow it, and its covers would then fail to load.
-const CORS_HOSTS = new Set(["coverartarchive.org"]);
+// allow it, and its covers would then fail to load. Apple Music's artwork
+// comes from several of mzstatic.com's hosts.
+const CORS_SITES = ["coverartarchive.org", "mzstatic.com"];
 
 const allowsCors = (src: string) => {
   try {
-    return CORS_HOSTS.has(new URL(src).hostname);
+    const { hostname } = new URL(src);
+    return CORS_SITES.some(
+      (site) => hostname === site || hostname.endsWith(`.${site}`),
+    );
   } catch {
     return false;
   }
