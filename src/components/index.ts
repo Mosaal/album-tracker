@@ -10,3 +10,4 @@ export * from "./SettingsDialog";
 export * from "./SyncSettingsDialog";
 export * from "./SyncSetupDialog";
 export * from "./SyncStatusButton";
+export * from "./UpdatePrompt";
