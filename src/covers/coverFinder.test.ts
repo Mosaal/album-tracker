@@ -32,10 +32,18 @@ function setUp(
   albums: Album[],
   findCovers: FindCovers = vi.fn(findAllBut()),
   findCover = vi.fn(),
+  findAppleMusicCover: (
+    album: CoverQuery,
+  ) => Promise<string | undefined> = vi.fn(async () => undefined),
 ) {
   localStorage.setItem("album-tracker:albums", JSON.stringify(albums));
   const store = createCollectionStore();
-  const finder = createCoverFinder({ store, findCovers, findCover });
+  const finder = createCoverFinder({
+    store,
+    findCovers,
+    findCover,
+    findAppleMusicCover,
+  });
   const ended = vi.fn();
   finder.onEnd(ended);
   const covers = () =>
@@ -155,6 +163,71 @@ describe("createCoverFinder", () => {
       2: coverOf("Album 2"),
       3: undefined,
     });
+  });
+
+  it("looks up on Apple Music those MusicBrainz has no cover for, a search every 3 seconds", async () => {
+    const findCovers = vi.fn(findAllBut("Album 3", "Album 4", "Album 5"));
+    const findAppleMusicCover = vi.fn(async ({ title }: CoverQuery) =>
+      title === "Album 4" ? undefined : `https://apple.example/${title}.jpg`,
+    );
+    const collection = albums(12);
+    const { finder, ended, covers } = setUp(
+      collection,
+      findCovers,
+      vi.fn(),
+      findAppleMusicCover,
+    );
+    const appleMusicCalls = () =>
+      findAppleMusicCover.mock.calls.map(([{ title }]) => title);
+
+    finder.find(collection.map(({ id }) => id));
+    // Apple Music is asked while MusicBrainz waits its second.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(appleMusicCalls()).toEqual(["Album 3"]);
+    await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS);
+    expect(findCovers).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3000 - LOOKUP_EVERY_MS - 1);
+    expect(appleMusicCalls()).toEqual(["Album 3"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(appleMusicCalls()).toEqual(["Album 3", "Album 4"]);
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(appleMusicCalls()).toEqual(["Album 3", "Album 4", "Album 5"]);
+    expect(ended).toHaveBeenCalledExactlyOnceWith(
+      "done",
+      expect.objectContaining({ done: 12, total: 12, found: 11 }),
+    );
+    expect(covers()).toMatchObject({
+      2: coverOf("Album 2"),
+      3: "https://apple.example/Album 3.jpg",
+      4: undefined,
+      5: "https://apple.example/Album 5.jpg",
+    });
+  });
+
+  it("goes without Apple Music when it keeps turning searches away", async () => {
+    const findAppleMusicCover = vi
+      .fn()
+      .mockRejectedValue(new Error("Apple Music's search failed with 403"));
+    const { finder, ended } = setUp(
+      albums(3),
+      vi.fn(findAllBut("Album 1", "Album 2", "Album 3")),
+      vi.fn(),
+      findAppleMusicCover,
+    );
+
+    finder.find(["1", "2", "3"]);
+    // Tried again after a minute, twice, then left out.
+    await vi.advanceTimersByTimeAsync(120_000 - 1);
+    expect(findAppleMusicCover).toHaveBeenCalledTimes(2);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(findAppleMusicCover).toHaveBeenCalledTimes(3);
+    expect(ended).toHaveBeenCalledExactlyOnceWith(
+      "done",
+      expect.objectContaining({ done: 3, total: 3, found: 0 }),
+    );
   });
 
   it("saves covers as it goes: 20 at a time, or after 30 seconds", async () => {

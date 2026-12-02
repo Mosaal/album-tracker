@@ -64,8 +64,9 @@ flowchart TB
 - **The collection** is saved in the browser's `localStorage`, behind a small
   store that the interface and the sync engine share.
 - **MusicBrainz and the Cover Art Archive** are called straight from the
-  browser, to find covers and look up barcodes. Neither needs a key, and both
-  allow requests from other sites.
+  browser, to find covers and look up barcodes, and so is Apple Music's
+  search, for covers MusicBrainz doesn't have. None needs a key, and all allow
+  requests from other sites.
 - **Sync** is optional. Once it's on, the sync engine keeps the collection in
   step with `albums.json` in a GitHub repository that belongs to the user.
 - **A service worker** keeps the app's files and the covers on the device, so
@@ -146,6 +147,7 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 | `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and the helpers the two files below share         |
 | `coverArt.ts`      | Finds covers by title and artist, for one album or ten at once, and picks out an album's |
 | `barcodeLookup.ts` | Finds an album by its barcode                                                            |
+| `appleMusic.ts`    | Finds covers on Apple Music, with the iTunes Search API, for what MusicBrainz lacks      |
 | `github.ts`        | A small GitHub client: open a repository, read and save a file, and explain failures     |
 
 ### `src/barcodes`: reading barcodes
@@ -213,7 +215,7 @@ are parts of those.
 | `AlbumCard`          | An album in the grid                                                                                                                                                                        |
 | `AlbumRow`           | An album in the list                                                                                                                                                                        |
 | `AlbumByline`        | The artist and year, like "Miles Davis · 1959"                                                                                                                                              |
-| `CoverImage`         | A cover that fades in once it has loaded, wherever covers show. Loads the Cover Art Archive's with CORS, so they can be kept offline                                                        |
+| `CoverImage`         | A cover that fades in once it has loaded, wherever covers show. Loads the Cover Art Archive's and Apple Music's with CORS, so they can be kept offline                                      |
 | `AlbumStatusSwitch`  | Owned or wishlisted, switched in one click                                                                                                                                                  |
 | `AlbumNotesButton`   | Shows an album's notes in a popover                                                                                                                                                         |
 | `AlbumActionButtons` | The edit and delete buttons                                                                                                                                                                 |
@@ -526,6 +528,15 @@ These live in `src/albums`.
   thumbnail in the picker, and the 500 px image saved with the album. Search
   terms are lowercased and escaped, because MusicBrainz reads them as Lucene
   queries, where an uppercase "AND" in a title would be an operator.
+- **Apple Music's covers** follow MusicBrainz's in the picker:
+  `searchAppleMusic` (`api/appleMusic.ts`) asks the iTunes Search API, in the
+  store for the device's region, for up to 10 albums. It matches the words
+  anywhere, so it only keeps albums by the artist typed whose titles contain
+  the one typed. Its artwork comes at any size, named in the URL, so it takes
+  250 px for the picker and 500 px for the album. Apple Music's copy of an
+  album that MusicBrainz's shows is left out, until the archive turns out not
+  to have its cover. The picker shows whichever answered: MusicBrainz's error
+  only shows when Apple Music found nothing either.
 - **Missing covers.** Not every album on MusicBrainz has a cover, and there's
   no asking without loading it, so thumbnails that fail to load are dropped from
   the picker. If they all fail, the picker says the archive may not have them,
@@ -574,15 +585,24 @@ while the app is open:
   which the browser hides as an opaque redirect without following it, and
   answers 404 otherwise. It checks up to 3 matches for each album, and all the
   albums of a search at once.
+- **Then Apple Music,** for the albums MusicBrainz has no cover for, with
+  `findAppleMusicCover`: the same matching, on Apple Music's results, whose
+  artwork always exists. Apple turns away more than about 20 searches a
+  minute, so it's asked every 3 seconds at most, alongside MusicBrainz: each
+  turn goes to whichever can be asked soonest, MusicBrainz when both can.
+  When Apple turns a search away, it's tried again a minute later, and after
+  three times in a row the run goes on without Apple Music. Its covers are
+  Apple's to show, and its terms are written for apps that send people to its
+  store, so it only fills in what MusicBrainz can't.
 - **Saved in batches,** once 20 covers are waiting or 30 seconds after the last
   save, and at the end. Each save is one change to the store, so the screen
   and sync redo their work a few times rather than once per album. A cover
   isn't saved over one set meanwhile.
 - **When MusicBrainz stays busy** after its own retries, the finder waits 30
-  seconds, then a minute, then two, trying the same albums each time, and stops
-  if it's still busy. Offline, it stops straight away. The covers found are
-  kept either way, and running it again carries on: only albums without a
-  cover are looked up.
+  seconds, then a minute, then two, trying the same albums each time, while
+  Apple Music carries on, and stops if it's still busy. Offline, it stops
+  straight away. The covers found are kept either way, and running it again
+  carries on: only albums without a cover are looked up.
 - **Progress** shows in the header, as a ring that `CoverFinderStatus` draws
   with SVG rather than antd's `Progress`, which would add to the main bundle.
   Clicking it says how far it's got, and offers **Stop**. When a run ends,
@@ -998,16 +1018,17 @@ manifest, both configured in `vite.config.ts`. It's off in development.
 - **Covers** are saved as they're shown, so they stay visible offline.
   `CoverImage` loads the Cover Art Archive's with CORS
   (`crossorigin="anonymous"`), which the archive and archive.org allow through
-  both their redirects, so the service worker can see what came back: the
-  `covers` cache keeps only covers that loaded, at their real size, up to
-  5,000. Covers from other sites load without CORS, as a site that doesn't
-  allow it would fail them. The worker can't see whether one of those loaded,
-  so it keeps the answer as it is, in `other-covers`, up to 300, as browsers
-  count each as several megabytes of storage, whatever its size. A copy kept
-  without CORS can't answer a request made with it, hence the two caches, and
-  `main.tsx` deletes `album-covers`, where every cover was kept before. The
-  250 px thumbnails, in the cover picker and the music folder list, are left
-  out: they're only shown while choosing.
+  both their redirects, and Apple Music's, from `mzstatic.com`, so the service
+  worker can see what came back: the `covers` cache keeps only covers that
+  loaded, at their real size, up to 5,000. Covers from other sites load
+  without CORS, as a site that doesn't allow it would fail them. The worker
+  can't see whether one of those loaded, so it keeps the answer as it is, in
+  `other-covers`, up to 300, as browsers count each as several megabytes of
+  storage, whatever its size. A copy kept without CORS can't answer a request
+  made with it, hence the two caches, and `main.tsx` deletes `album-covers`,
+  where every cover was kept before. The 250 px thumbnails, in the cover
+  picker and the music folder list, are left out: they're only shown while
+  choosing.
 - **Updates.** `UpdatePrompt` registers the service worker once the page has
   loaded, so it doesn't hold up the first paint, with `watchForUpdates.ts`
   beside it. When the browser finds a new version, it downloads its files in
@@ -1205,26 +1226,27 @@ default, and listen for `storage` events if open tabs should follow.
 
 ## Decisions and trade-offs
 
-| Decision                                                    | Why                                                                                     | The cost                                                                                       |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| No server: sync through each person's own GitHub repository | Nothing to run or pay for, people own their data, and the history is a backup           | Setting up sync takes a GitHub account, a repository and a token                               |
-| `localStorage`, not IndexedDB                               | Synchronous, so the first render has the albums, and `storage` events keep tabs in step | About 5 MB, the whole list is saved on every change, and Safari can clear it                   |
-| One store for the interface and sync                        | Each sees the other's changes, with nothing to wire up                                  | None to speak of                                                                               |
-| The latest change wins, for each album                      | Simple and predictable, and the file stays plain JSON                                   | If two devices change different fields of an album between syncs, only the later change stays  |
-| Deletions remembered forever                                | A device that's been offline can't bring deleted albums back                            | The list only grows, though each entry is tiny                                                 |
-| The whole collection in one file                            | One request to read it and one to save, and it's easy to read and edit on GitHub        | Devices saving at once conflict, which retrying handles                                        |
-| Tokens pasted in, not signing in with GitHub                | Signing in needs a server                                                               | More steps to set up, and a token saved on each device                                         |
-| Setup codes to copy, not QR codes                           | The iPhone's Camera app can't copy text from a QR code                                  | Getting the code to the other device is up to you                                              |
-| Ant Design                                                  | Complete, accessible components, with themes                                            | A large bundle, which the app shell and the service worker make up for                         |
-| The browser's barcode reader, or ZXing loaded when needed   | The browser's is built in, and ZXing covers iPhones without slowing anyone else         | Two paths to test                                                                              |
-| Music folders read in the browser, from their tags          | Nothing is uploaded, and no server is needed                                            | Files with poor tags fall back to folder names, and some albums need fixing by hand afterwards |
-| Covers for music folders from their MusicBrainz ids, first  | They're exact, and need no search                                                       | Albums whose files have no ids wait for the cover finder                                       |
-| Missing covers only when the title and artist match         | A wrong cover is worse than none                                                        | Albums named differently from MusicBrainz get none, and need **Find covers** by hand           |
-| One MusicBrainz search a second, for up to ten albums       | MusicBrainz asks for it, and turns busier clients away                                  | A big library still takes a while: about a minute and a half for 400 albums                    |
-| Deploy on release, not on merge                             | The site is always a released version                                                   | Merged changes wait for the next release                                                       |
-| New versions offered, not forced                            | Reloading by itself could throw away a half-filled form                                 | The old version runs until you reload                                                          |
-| The Cover Art Archive's covers loaded with CORS             | The service worker sees real answers, so it keeps only covers, at their real size       | A cover site that stopped allowing CORS would need taking off the list in `CoverImage`         |
-| Only the rows near the screen, above 100 albums             | 2,000 albums took more than 2 seconds to show, and any change drew every card again     | Find-in-page and screen readers only reach the albums near the screen, and two paths to test   |
+| Decision                                                          | Why                                                                                     | The cost                                                                                       |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| No server: sync through each person's own GitHub repository       | Nothing to run or pay for, people own their data, and the history is a backup           | Setting up sync takes a GitHub account, a repository and a token                               |
+| `localStorage`, not IndexedDB                                     | Synchronous, so the first render has the albums, and `storage` events keep tabs in step | About 5 MB, the whole list is saved on every change, and Safari can clear it                   |
+| One store for the interface and sync                              | Each sees the other's changes, with nothing to wire up                                  | None to speak of                                                                               |
+| The latest change wins, for each album                            | Simple and predictable, and the file stays plain JSON                                   | If two devices change different fields of an album between syncs, only the later change stays  |
+| Deletions remembered forever                                      | A device that's been offline can't bring deleted albums back                            | The list only grows, though each entry is tiny                                                 |
+| The whole collection in one file                                  | One request to read it and one to save, and it's easy to read and edit on GitHub        | Devices saving at once conflict, which retrying handles                                        |
+| Tokens pasted in, not signing in with GitHub                      | Signing in needs a server                                                               | More steps to set up, and a token saved on each device                                         |
+| Setup codes to copy, not QR codes                                 | The iPhone's Camera app can't copy text from a QR code                                  | Getting the code to the other device is up to you                                              |
+| Ant Design                                                        | Complete, accessible components, with themes                                            | A large bundle, which the app shell and the service worker make up for                         |
+| The browser's barcode reader, or ZXing loaded when needed         | The browser's is built in, and ZXing covers iPhones without slowing anyone else         | Two paths to test                                                                              |
+| Music folders read in the browser, from their tags                | Nothing is uploaded, and no server is needed                                            | Files with poor tags fall back to folder names, and some albums need fixing by hand afterwards |
+| Covers for music folders from their MusicBrainz ids, first        | They're exact, and need no search                                                       | Albums whose files have no ids wait for the cover finder                                       |
+| Missing covers only when the title and artist match               | A wrong cover is worse than none                                                        | Albums named differently from MusicBrainz get none, and need **Find covers** by hand           |
+| One MusicBrainz search a second, for up to ten albums             | MusicBrainz asks for it, and turns busier clients away                                  | A big library still takes a while: about a minute and a half for 400 albums                    |
+| Apple Music's covers when MusicBrainz has none                    | Apple has artwork for a lot that MusicBrainz lacks, with no key, and allows CORS        | A search every 3 seconds, and terms written for apps that send people to Apple's store         |
+| Deploy on release, not on merge                                   | The site is always a released version                                                   | Merged changes wait for the next release                                                       |
+| New versions offered, not forced                                  | Reloading by itself could throw away a half-filled form                                 | The old version runs until you reload                                                          |
+| The Cover Art Archive's and Apple Music's covers loaded with CORS | The service worker sees real answers, so it keeps only covers, at their real size       | A cover site that stopped allowing CORS would need taking off the list in `CoverImage`         |
+| Only the rows near the screen, above 100 albums                   | 2,000 albums took more than 2 seconds to show, and any change drew every card again     | Find-in-page and screen readers only reach the albums near the screen, and two paths to test   |
 
 ## Known limitations
 

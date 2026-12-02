@@ -79,6 +79,7 @@ describe("searchCovers", () => {
         artist: "Miles Davis",
         year: "1959",
         types: ["Album"],
+        source: "coverArtArchive",
         thumbnailUrl:
           "https://coverartarchive.org/release-group/rg-1/front-250",
         imageUrl: "https://coverartarchive.org/release-group/rg-1/front-500",
@@ -89,6 +90,7 @@ describe("searchCovers", () => {
         artist: "Miles Davis / John Coltrane",
         year: undefined,
         types: ["Album", "Compilation"],
+        source: "coverArtArchive",
         thumbnailUrl:
           "https://coverartarchive.org/release-group/rg-2/front-250",
         imageUrl: "https://coverartarchive.org/release-group/rg-2/front-500",
@@ -179,6 +181,7 @@ const result = (
   artist,
   year,
   types,
+  source: "coverArtArchive" as const,
   thumbnailUrl: `https://coverartarchive.org/release-group/${id}/front-250`,
   imageUrl: `https://coverartarchive.org/release-group/${id}/front-500`,
 });
