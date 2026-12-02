@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createCollectionStore } from "../albums/albumStore";
-import { CoverQuery } from "../api/coverArt";
+import { CoverBatch, CoverQuery } from "../api/coverArt";
 import { MusicBrainzError } from "../api/musicBrainz";
 import { Album } from "../types";
 import {
@@ -21,12 +21,21 @@ const album = (id: string, details: Partial<Album> = {}): Album => ({
   ...details,
 });
 
+const albums = (count: number) =>
+  Array.from({ length: count }, (_, index) => album(String(index + 1)));
+
 const coverOf = (title: string) => `https://example.com/${title}.jpg`;
 
-function setUp(albums: Album[], findCover = vi.fn()) {
+type FindCovers = (albums: CoverQuery[]) => Promise<CoverBatch>;
+
+function setUp(
+  albums: Album[],
+  findCovers: FindCovers = vi.fn(findAllBut()),
+  findCover = vi.fn(),
+) {
   localStorage.setItem("album-tracker:albums", JSON.stringify(albums));
   const store = createCollectionStore();
-  const finder = createCoverFinder({ store, findCover });
+  const finder = createCoverFinder({ store, findCovers, findCover });
   const ended = vi.fn();
   finder.onEnd(ended);
   const covers = () =>
@@ -39,8 +48,17 @@ function setUp(albums: Album[], findCover = vi.fn()) {
 /** Finds a cover for every album, but for those named here. */
 const findAllBut =
   (...missing: string[]) =>
-  async ({ title }: CoverQuery) =>
-    missing.includes(title) ? undefined : coverOf(title);
+  async (albums: CoverQuery[]): Promise<CoverBatch> => ({
+    covers: albums.map(({ title }) =>
+      missing.includes(title) ? undefined : coverOf(title),
+    ),
+    unsure: [],
+  });
+
+const titles = (findCovers: ReturnType<typeof vi.fn>) =>
+  findCovers.mock.calls.map(([queries]) =>
+    (queries as CoverQuery[]).map(({ title }) => title),
+  );
 
 describe("createCoverFinder", () => {
   beforeEach(() => {
@@ -52,99 +70,127 @@ describe("createCoverFinder", () => {
     vi.useRealTimers();
   });
 
-  it("looks up albums without a cover, about a second apart, and saves those it finds", async () => {
-    const findCover = vi.fn(findAllBut("Album 4"));
-    const { finder, ended, covers, store } = setUp(
-      [
-        album("1"),
-        album("2", { coverUrl: "https://example.com/mine.jpg" }),
-        album("3", { year: 1959 }),
-        album("4"),
-      ],
-      findCover,
-    );
+  it("looks up albums without a cover ten at a time, a second apart, and saves those it finds", async () => {
+    const findCovers = vi.fn(findAllBut("Album 4"));
+    const collection = albums(13);
+    collection[1].coverUrl = "https://example.com/mine.jpg";
+    collection[2].year = 1959;
+    const { finder, ended, covers, store } = setUp(collection, findCovers);
 
-    finder.find(["1", "2", "3", "4"]);
-    expect(finder.getState()).toEqual({
+    finder.find(collection.map(({ id }) => id));
+    expect(finder.getState()).toMatchObject({
       isFinding: true,
       isWaiting: false,
-      done: 0,
-      total: 4,
+      total: 13,
       found: 0,
     });
     await vi.advanceTimersByTimeAsync(0);
-    expect(findCover).toHaveBeenCalledTimes(1);
+    expect(findCovers).toHaveBeenCalledTimes(1);
+    expect(finder.getState()).toMatchObject({ done: 11, found: 9 });
     await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS - 1);
-    expect(findCover).toHaveBeenCalledTimes(1);
+    expect(findCovers).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(findCover).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS);
 
     // Album 2 already had a cover, so it wasn't looked up.
-    expect(findCover.mock.calls.map(([query]) => query)).toEqual([
-      { title: "Album 1", artist: "Artist", year: undefined },
-      { title: "Album 3", artist: "Artist", year: 1959 },
-      { title: "Album 4", artist: "Artist", year: undefined },
+    expect(titles(findCovers)).toEqual([
+      [1, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `Album ${n}`),
+      ["Album 12", "Album 13"],
     ]);
+    expect(findCovers.mock.calls[0][0][1]).toEqual({
+      title: "Album 3",
+      artist: "Artist",
+      year: 1959,
+    });
     const state = {
       isFinding: false,
       isWaiting: false,
-      done: 4,
-      total: 4,
-      found: 2,
+      done: 13,
+      total: 13,
+      found: 11,
     };
     expect(finder.getState()).toEqual(state);
     expect(ended).toHaveBeenCalledExactlyOnceWith("done", state);
-    expect(covers()).toEqual({
+    expect(covers()).toMatchObject({
       1: coverOf("Album 1"),
       2: "https://example.com/mine.jpg",
       3: coverOf("Album 3"),
       4: undefined,
+      13: coverOf("Album 13"),
     });
     // Saved, and stamped, at the end of the run.
-    const savedAt = new Date(
-      Date.parse(NOW) + 2 * LOOKUP_EVERY_MS,
-    ).toISOString();
-    expect(store.get().albums.map(({ updatedAt }) => updatedAt)).toEqual([
-      savedAt,
-      undefined,
-      savedAt,
-      undefined,
-    ]);
+    const savedAt = new Date(Date.parse(NOW) + LOOKUP_EVERY_MS).toISOString();
+    expect(
+      store
+        .get()
+        .albums.slice(0, 4)
+        .map(({ updatedAt }) => updatedAt),
+    ).toEqual([savedAt, undefined, savedAt, undefined]);
+  });
+
+  it("looks up by itself each album the search was unsure of", async () => {
+    const findCovers = vi.fn(async () => ({
+      covers: [coverOf("Album 1"), undefined, undefined],
+      unsure: [1],
+    }));
+    const findCover = vi.fn(async () => coverOf("Album 2"));
+    const { finder, covers } = setUp(albums(3), findCovers, findCover);
+
+    finder.find(["1", "2", "3"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finder.getState()).toMatchObject({ done: 2, found: 1 });
+    expect(findCover).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS);
+
+    expect(findCover).toHaveBeenCalledExactlyOnceWith(
+      { title: "Album 2", artist: "Artist", year: undefined },
+      expect.any(AbortSignal),
+    );
+    expect(finder.getState()).toMatchObject({
+      isFinding: false,
+      done: 3,
+      found: 2,
+    });
+    expect(covers()).toEqual({
+      1: coverOf("Album 1"),
+      2: coverOf("Album 2"),
+      3: undefined,
+    });
   });
 
   it("saves covers as it goes: 20 at a time, or after 30 seconds", async () => {
-    const ids = Array.from({ length: 50 }, (_, index) => String(index + 1));
     // Only the first 20, and album 30, have covers.
-    const findCover = vi.fn(async ({ title }: CoverQuery) =>
-      Number(title.split(" ")[1]) <= 20 || title === "Album 30"
-        ? coverOf(title)
-        : undefined,
-    );
-    const { finder, covers } = setUp(
-      ids.map((id) => album(id)),
-      findCover,
-    );
+    const findCovers = vi.fn(async (queries: CoverQuery[]) => ({
+      covers: queries.map(({ title }) =>
+        Number(title.split(" ")[1]) <= 20 || title === "Album 30"
+          ? coverOf(title)
+          : undefined,
+      ),
+      unsure: [],
+    }));
+    const collection = albums(400);
+    const { finder, covers } = setUp(collection, findCovers);
     const saved = () => Object.values(covers()).filter(Boolean).length;
 
-    finder.find(ids);
-    // The 20th cover is found after 19 waits.
-    await vi.advanceTimersByTimeAsync(19 * LOOKUP_EVERY_MS - 1);
+    finder.find(collection.map(({ id }) => id));
+    // The 20th cover is found by the second search.
+    await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS - 1);
     expect(saved()).toBe(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(saved()).toBe(20);
-    // Album 30's cover waits until 30 seconds after the last save.
-    await vi.advanceTimersByTimeAsync(10 * LOOKUP_EVERY_MS);
+    // Album 30's cover waits until 30 seconds after the last save, which the
+    // 30th search reaches.
+    await vi.advanceTimersByTimeAsync(28 * LOOKUP_EVERY_MS - 1);
     expect(saved()).toBe(20);
-    await vi.advanceTimersByTimeAsync(18 * LOOKUP_EVERY_MS);
+    await vi.advanceTimersByTimeAsync(1);
     expect(saved()).toBe(21);
   });
 
   it("leaves a cover set while it was looking", async () => {
-    const { finder, store, covers } = setUp(
-      [album("1"), album("2")],
-      vi.fn(findAllBut()),
+    let answer!: (batch: CoverBatch) => void;
+    const findCovers = vi.fn(
+      () => new Promise<CoverBatch>((resolve) => (answer = resolve)),
     );
+    const { finder, store, covers } = setUp(albums(2), findCovers);
 
     finder.find(["1", "2"]);
     await vi.advanceTimersByTimeAsync(0);
@@ -156,7 +202,11 @@ describe("createCoverFinder", () => {
           : album,
       ),
     }));
-    await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS);
+    answer({
+      covers: [coverOf("Album 1"), coverOf("Album 2")],
+      unsure: [],
+    });
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(covers()).toEqual({
       1: "https://example.com/mine.jpg",
@@ -165,114 +215,114 @@ describe("createCoverFinder", () => {
   });
 
   it("stops when asked, keeping the covers found", async () => {
-    const findCover = vi.fn(findAllBut());
-    const { finder, ended, covers } = setUp(
-      [album("1"), album("2"), album("3")],
-      findCover,
-    );
+    const findCovers = vi.fn(findAllBut());
+    const collection = albums(12);
+    const { finder, ended, covers } = setUp(collection, findCovers);
 
-    finder.find(["1", "2", "3"]);
+    finder.find(collection.map(({ id }) => id));
     await vi.advanceTimersByTimeAsync(0);
     finder.stop();
     await vi.advanceTimersByTimeAsync(10 * LOOKUP_EVERY_MS);
 
-    expect(findCover).toHaveBeenCalledTimes(1);
+    expect(findCovers).toHaveBeenCalledTimes(1);
     expect(ended).toHaveBeenCalledExactlyOnceWith("stopped", {
       isFinding: false,
       isWaiting: false,
-      done: 1,
-      total: 3,
-      found: 1,
+      done: 10,
+      total: 12,
+      found: 10,
     });
-    expect(covers()).toEqual({
-      1: coverOf("Album 1"),
-      2: undefined,
-      3: undefined,
+    expect(covers()).toMatchObject({
+      10: coverOf("Album 10"),
+      11: undefined,
+      12: undefined,
     });
   });
 
   it("waits for MusicBrainz while it's busy, then carries on", async () => {
     const busy = new MusicBrainzError("unavailable", "MusicBrainz failed");
-    const findCover = vi
+    const findCovers = vi
       .fn()
       .mockRejectedValueOnce(busy)
       .mockRejectedValueOnce(busy)
-      .mockResolvedValueOnce(coverOf("Album 1"));
-    const { finder, covers } = setUp([album("1")], findCover);
+      .mockImplementation(findAllBut());
+    const { finder, covers } = setUp(albums(2), findCovers);
 
-    finder.find(["1"]);
+    finder.find(["1", "2"]);
     await vi.advanceTimersByTimeAsync(0);
     expect(finder.getState()).toMatchObject({ isWaiting: true, done: 0 });
     // Tries again after 30 seconds, then after a minute.
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(findCover).toHaveBeenCalledTimes(2);
+    expect(findCovers).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(findCover).toHaveBeenCalledTimes(3);
+    expect(titles(findCovers)).toEqual(Array(3).fill(["Album 1", "Album 2"]));
     expect(finder.getState()).toMatchObject({
       isFinding: false,
       isWaiting: false,
-      done: 1,
-      found: 1,
+      done: 2,
+      found: 2,
     });
-    expect(covers()).toEqual({ 1: coverOf("Album 1") });
+    expect(covers()).toEqual({
+      1: coverOf("Album 1"),
+      2: coverOf("Album 2"),
+    });
   });
 
   it("stops when MusicBrainz stays busy, keeping the covers found", async () => {
-    const findCover = vi
+    const findCovers = vi
       .fn()
-      .mockResolvedValueOnce(coverOf("Album 1"))
+      .mockImplementationOnce(findAllBut())
       .mockRejectedValue(
         new MusicBrainzError("unavailable", "MusicBrainz failed with 503"),
       );
-    const { finder, ended, covers } = setUp(
-      [album("1"), album("2"), album("3")],
-      findCover,
-    );
+    const collection = albums(12);
+    const { finder, ended, covers } = setUp(collection, findCovers);
 
-    finder.find(["1", "2", "3"]);
-    // Album 2, then three tries after waiting 30 seconds, 1 and 2 minutes.
+    finder.find(collection.map(({ id }) => id));
+    // The second search, then three tries after waiting 30 seconds, 1 and 2
+    // minutes.
     await vi.advanceTimersByTimeAsync(LOOKUP_EVERY_MS + 210_000 - 1);
     expect(ended).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(findCover).toHaveBeenCalledTimes(5);
+    expect(findCovers).toHaveBeenCalledTimes(5);
     expect(ended).toHaveBeenCalledExactlyOnceWith(
       "unavailable",
-      expect.objectContaining({ isFinding: false, found: 1 }),
+      expect.objectContaining({ isFinding: false, found: 10 }),
     );
-    expect(covers()).toEqual({
-      1: coverOf("Album 1"),
-      2: undefined,
-      3: undefined,
+    expect(covers()).toMatchObject({
+      10: coverOf("Album 10"),
+      11: undefined,
+      12: undefined,
     });
   });
 
   it("stops straight away when the browser is offline", async () => {
-    const findCover = vi
+    const findCovers = vi
       .fn()
       .mockRejectedValue(
         new MusicBrainzError("offline", "The browser is offline"),
       );
-    const { finder, ended } = setUp([album("1"), album("2")], findCover);
+    const { finder, ended } = setUp(albums(2), findCovers);
 
     finder.find(["1", "2"]);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(findCover).toHaveBeenCalledTimes(1);
+    expect(findCovers).toHaveBeenCalledTimes(1);
     expect(ended).toHaveBeenCalledWith("offline", expect.anything());
   });
 
   it("adds albums to a run that's going, looking each up once", async () => {
-    const findCover = vi.fn(findAllBut());
-    const { finder } = setUp([album("1"), album("2")], findCover);
+    const findCovers = vi.fn(findAllBut());
+    const { finder } = setUp(albums(2), findCovers);
 
     finder.find(["1"]);
     finder.find(["1", "2", "2"]);
     expect(finder.getState().total).toBe(2);
     await vi.advanceTimersByTimeAsync(10 * LOOKUP_EVERY_MS);
 
-    expect(findCover).toHaveBeenCalledTimes(2);
+    expect(titles(findCovers)).toEqual([["Album 1"], ["Album 2"]]);
     expect(finder.getState()).toMatchObject({ done: 2, found: 2 });
   });
 });
