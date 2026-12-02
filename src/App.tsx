@@ -19,6 +19,7 @@ import {
 } from "./albums/albumList";
 import { createCollectionStore } from "./albums/albumStore";
 import {
+  AlbumDetailsDialog,
   AlbumFilters,
   AlbumFormModal,
   AlbumView,
@@ -87,6 +88,11 @@ export default function App() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   // Not cleared on close, so the modal keeps its title while it animates out.
   const [editingAlbum, setEditingAlbum] = useState<Album>();
+  // The album whose page is open, kept while it animates out too. By id, so
+  // the page shows the album as it changes.
+  const [shownAlbumId, setShownAlbumId] = useState<string>();
+  const [isAlbumPageOpen, setIsAlbumPageOpen] = useState(false);
+  const shownAlbum = albums.find((album) => album.id === shownAlbumId);
   // Rendered inside Layout below, so dialogs and messages pick up the theme.
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -172,6 +178,11 @@ export default function App() {
   const openEditForm = useCallback((album: Album) => {
     setEditingAlbum(album);
     setIsFormOpen(true);
+  }, []);
+
+  const openAlbumPage = useCallback((album: Album) => {
+    setShownAlbumId(album.id);
+    setIsAlbumPageOpen(true);
   }, []);
 
   const handleFormSubmit = (input: AlbumInput) => {
@@ -423,6 +434,7 @@ export default function App() {
             viewMode={viewMode}
             density={settings.gridDensity}
             selectedIds={selectedIds}
+            onOpen={openAlbumPage}
             onEdit={openEditForm}
             onDelete={confirmDelete}
             onStatusChange={changeStatus}
@@ -430,6 +442,16 @@ export default function App() {
           />
         )}
       </Flex>
+      <AlbumDetailsDialog
+        open={isAlbumPageOpen}
+        album={shownAlbum}
+        onEdit={(album) => {
+          setIsAlbumPageOpen(false);
+          openEditForm(album);
+        }}
+        onStatusChange={changeStatus}
+        onClose={() => setIsAlbumPageOpen(false)}
+      />
       <AlbumFormModal
         open={isFormOpen}
         album={editingAlbum}

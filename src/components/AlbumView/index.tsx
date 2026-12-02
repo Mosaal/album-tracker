@@ -75,6 +75,8 @@ interface AlbumViewProps {
   density: GridDensity;
   /** The albums picked, in selection mode, or undefined outside it. */
   selectedIds?: Set<string>;
+  /** Shows the album's page, with its tracks. */
+  onOpen: (album: Album) => void;
   onEdit: (album: Album) => void;
   onDelete: (album: Album) => void;
   onStatusChange: (album: Album, status: Album["status"]) => void;
@@ -100,6 +102,7 @@ const renderAlbum = (
     viewMode,
     density,
     selectedIds,
+    onOpen,
     onEdit,
     onDelete,
     onStatusChange,
@@ -113,6 +116,7 @@ const renderAlbum = (
       album={album}
       compact={density === "compact"}
       selected={selectedIds?.has(album.id)}
+      onOpen={onOpen}
       onEdit={onEdit}
       onDelete={onDelete}
       onStatusChange={onStatusChange}
@@ -123,6 +127,7 @@ const renderAlbum = (
       key={album.id}
       album={album}
       selected={selectedIds?.has(album.id)}
+      onOpen={onOpen}
       onEdit={onEdit}
       onDelete={onDelete}
       onStatusChange={onStatusChange}
