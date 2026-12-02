@@ -46,21 +46,36 @@ export default defineConfig(({ mode }) => ({
         globIgnores: ["**/og-image.png"],
         runtimeCaching: [
           {
-            // Covers come from other sites, so they're cached as they're
-            // shown and stay visible offline. The cover picker's thumbnails
-            // are left out: searching needs a connection anyway, and the
-            // worker can't see the status of another site's image, so a
-            // thumbnail that failed during an outage would stay broken.
+            // Covers are cached as they're shown, so they stay visible
+            // offline. CoverImage fetches the Cover Art Archive's with CORS,
+            // so only real covers are kept, at their real size, and there's
+            // room for a big collection's. The cover picker's thumbnails are
+            // left out: they're only shown while choosing.
             urlPattern: ({ request, sameOrigin, url }) =>
               request.destination === "image" &&
               !sameOrigin &&
-              !(
-                url.hostname === "coverartarchive.org" &&
-                url.pathname.endsWith("/front-250")
-              ),
+              request.mode === "cors" &&
+              !url.pathname.endsWith("/front-250"),
             handler: "CacheFirst",
             options: {
-              cacheName: "album-covers",
+              cacheName: "covers",
+              expiration: { maxEntries: 5000, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Covers from other sites come without CORS, so the worker can't
+            // see whether one loaded, and keeps the answer as it is. Browsers
+            // count each as several megabytes of storage, whatever its size,
+            // so fewer are kept. A separate cache, as a copy kept this way
+            // can't answer a request made with CORS.
+            urlPattern: ({ request, sameOrigin }) =>
+              request.destination === "image" &&
+              !sameOrigin &&
+              request.mode !== "cors",
+            handler: "CacheFirst",
+            options: {
+              cacheName: "other-covers",
               expiration: { maxEntries: 300, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [0, 200] },
             },
