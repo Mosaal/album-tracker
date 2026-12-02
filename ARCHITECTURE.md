@@ -418,13 +418,14 @@ Editing an album, from the click to the commit:
 From top to bottom, it renders `Layout` with the header, which shows
 `CoverFinderStatus` and `SyncStatusButton` while they have something to show;
 the toolbar, with
-`AlbumFilters` on one side and `AlbumViewToggle`, **Add album** and
-`MoreActionsMenu` on the other; `SelectionBar` in selection mode; and
+`AlbumFilters` on one side and `AlbumViewToggle`, the barcode button, **Add
+album** and `MoreActionsMenu` on the other; `SelectionBar` in selection mode; and
 `AlbumView`, with the albums that `selectAlbums` picks, as `AlbumCard`s in a
 grid or `AlbumRow`s in a list. When they're grouped, `groupAlbums` splits them
 into sections, each under a heading, with a divider between them. The
-dialogs come last: `AlbumDetailsDialog`, `AlbumFormModal`, `SyncSetupDialog`,
-`SyncSettingsDialog`, `SettingsDialog` and `MusicFolderDialog`. The last is loaded with `lazy()` and
+dialogs come last: `AlbumDetailsDialog`, `BarcodeCheckDialog`,
+`AlbumFormModal`, `SyncSetupDialog`, `SyncSettingsDialog`, `SettingsDialog` and
+`MusicFolderDialog`. The last is loaded with `lazy()` and
 only rendered once it's first opened, so its code, about 10 kB compressed,
 isn't part of the main bundle.
 
