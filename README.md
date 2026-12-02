@@ -57,9 +57,9 @@ through a GitHub repository of your own.
 - **Covers come from MusicBrainz.** Searching for a cover looks up matching
   albums on MusicBrainz and shows their covers from the
   [Cover Art Archive](https://coverartarchive.org/), straight from your
-  browser. Finding missing covers looks up each album the same way, about one
-  a second as MusicBrainz asks, and only keeps a cover when the title and
-  artist match, as a wrong cover is worse than none.
+  browser. Finding missing covers looks them up ten albums at a time, with one
+  search a second as MusicBrainz asks, and only keeps a cover when the title
+  and artist match, as a wrong cover is worse than none.
 - **Barcodes are read on your device.** The camera only runs while the scanner
   is open, and what it sees never leaves your device: the barcode is read in
   the browser, with your browser's own barcode reader where it has one, or
