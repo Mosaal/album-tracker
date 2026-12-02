@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { searchAppleMusic } from "../../api/appleMusic";
 import { CoverResult, searchCovers } from "../../api/coverArt";
 import { MusicBrainzError } from "../../api/musicBrainz";
 import { NoMotion } from "../../test/NoMotion";
@@ -11,12 +12,14 @@ vi.mock("../../api/coverArt", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../api/coverArt")>()),
   searchCovers: vi.fn(),
 }));
+vi.mock("../../api/appleMusic", () => ({ searchAppleMusic: vi.fn() }));
 
 const KIND_OF_BLUE: CoverResult = {
   id: "rg-1",
   title: "Kind of Blue",
   artist: "Miles Davis",
   year: "1959",
+  source: "coverArtArchive",
   thumbnailUrl: "https://coverartarchive.org/release-group/rg-1/front-250",
   imageUrl: "https://coverartarchive.org/release-group/rg-1/front-500",
 };
@@ -34,6 +37,7 @@ async function renderForm() {
 describe("cover search in the album form", () => {
   beforeEach(() => {
     vi.mocked(searchCovers).mockReset();
+    vi.mocked(searchAppleMusic).mockReset().mockResolvedValue([]);
   });
 
   it("needs a title before it can search", async () => {
@@ -120,6 +124,58 @@ describe("cover search in the album form", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add" }));
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ coverUrl: reissue.imageUrl, year: 1958 }),
+    );
+  });
+
+  it("shows Apple Music's covers after MusicBrainz's, but not of the albums those show", async () => {
+    const apple = (id: string, title: string): CoverResult => ({
+      ...KIND_OF_BLUE,
+      id,
+      title,
+      source: "appleMusic",
+      thumbnailUrl: `https://is1-ssl.mzstatic.com/image/${id}/250x250bb.jpg`,
+      imageUrl: `https://is1-ssl.mzstatic.com/image/${id}/500x500bb.jpg`,
+    });
+    vi.mocked(searchCovers).mockResolvedValue([KIND_OF_BLUE]);
+    vi.mocked(searchAppleMusic).mockResolvedValue([
+      apple("apple-1", "Kind of Blue (Legacy Edition)"),
+      apple("apple-2", "Kind of Blue Revisited"),
+    ]);
+    const { user, dialog } = await renderForm();
+    await user.type(within(dialog).getByLabelText("Title"), "Kind of Blue");
+    await user.type(within(dialog).getByLabelText("Artist"), "Miles Davis");
+
+    await user.click(
+      within(dialog).getByRole("button", { name: /find covers/i }),
+    );
+    const archive = await within(dialog).findByRole("button", {
+      name: "Kind of Blue 1959 · Miles Davis",
+    });
+    const tiles = () =>
+      within(dialog)
+        .getAllByRole("button", { pressed: false })
+        .map((button) => button.textContent);
+
+    expect(tiles()).toEqual([
+      "Kind of Blue1959 · Miles Davis",
+      "Kind of Blue Revisited1959 · Miles Davis",
+    ]);
+    expect(searchAppleMusic).toHaveBeenCalledWith(
+      "Kind of Blue",
+      "Miles Davis",
+      expect.any(AbortSignal),
+    );
+    expect(within(dialog).getByText(/^covers from/i).textContent).toBe(
+      "Covers from the Cover Art Archive and Apple Music",
+    );
+    // Apple Music's copy shows once the archive turns out not to have one.
+    fireEvent.error(within(archive).getByRole("presentation"));
+    expect(tiles()).toEqual([
+      "Kind of Blue (Legacy Edition)1959 · Miles Davis",
+      "Kind of Blue Revisited1959 · Miles Davis",
+    ]);
+    expect(within(dialog).getByText(/^covers from/i).textContent).toBe(
+      "Covers from Apple Music",
     );
   });
 

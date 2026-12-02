@@ -304,7 +304,7 @@ export default function App() {
     const minutes = Math.round(estimateCoverSearch(ids.length) / 60_000);
     modal.confirm({
       title: `Find covers for ${albumCount(ids.length)}?`,
-      content: `Album Tracker looks them up on MusicBrainz, ten at a time, so it takes ${
+      content: `Album Tracker looks them up on MusicBrainz, ten at a time, and on Apple Music when MusicBrainz has no cover, so it takes ${
         minutes < 1
           ? "under a minute"
           : `about ${minutes} minute${minutes === 1 ? "" : "s"}`

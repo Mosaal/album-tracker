@@ -3,7 +3,8 @@ import { Button, Form, Input, Space, Typography } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { createStyles } from "antd-style";
 
-import { CoverResult, searchCovers } from "../../api/coverArt";
+import { searchAppleMusic } from "../../api/appleMusic";
+import { CoverResult, isSameAlbum, searchCovers } from "../../api/coverArt";
 import { MusicBrainzError } from "../../api/musicBrainz";
 import { AlbumInput } from "../../types";
 import { isHttpUrl } from "../../utils/urls";
@@ -100,17 +101,28 @@ export function AlbumCoverField() {
     controllerRef.current = controller;
     setSearch({ status: "loading" });
     setFailedIds([]);
-    try {
-      const covers = await searchCovers(title, artist, controller.signal);
+    // Apple Music's come after MusicBrainz's, for what MusicBrainz lacks.
+    const [musicBrainz, appleMusic] = await Promise.allSettled([
+      searchCovers(title, artist, controller.signal),
+      searchAppleMusic(title, artist, controller.signal),
+    ]);
+    if (controller.signal.aborted) {
+      return;
+    }
+    const covers = [
+      ...(musicBrainz.status === "fulfilled" ? musicBrainz.value : []),
+      ...(appleMusic.status === "fulfilled" ? appleMusic.value : []),
+    ];
+    if (musicBrainz.status === "rejected" && covers.length === 0) {
+      setSearch({
+        status: "error",
+        reason:
+          musicBrainz.reason instanceof MusicBrainzError
+            ? musicBrainz.reason.reason
+            : "unavailable",
+      });
+    } else {
       setSearch({ status: "done", covers });
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setSearch({
-          status: "error",
-          reason:
-            error instanceof MusicBrainzError ? error.reason : "unavailable",
-        });
-      }
     }
   };
 
@@ -124,11 +136,22 @@ export function AlbumCoverField() {
     }
   };
 
-  // Albums without a cover are dropped once their thumbnail fails to load.
-  const covers =
+  // Albums without a cover are dropped once their thumbnail fails to load,
+  // and Apple Music's copy of an album MusicBrainz's shows is left out.
+  const loaded =
     search.status === "done"
       ? search.covers.filter((cover) => !failedIds.includes(cover.id))
       : [];
+  const covers = loaded.filter(
+    (cover) =>
+      cover.source !== "appleMusic" ||
+      !loaded.some(
+        (other) =>
+          other.source === "coverArtArchive" && isSameAlbum(other, cover),
+      ),
+  );
+  const fromArchive = covers.some(({ source }) => source === "coverArtArchive");
+  const fromAppleMusic = covers.some(({ source }) => source === "appleMusic");
 
   let results: React.ReactNode = null;
   if (search.status === "error") {
@@ -191,10 +214,24 @@ export function AlbumCoverField() {
           })}
         </div>
         <span>
-          Covers from the{" "}
-          <Typography.Link href="https://coverartarchive.org" target="_blank">
-            Cover Art Archive
-          </Typography.Link>
+          Covers from{" "}
+          {fromArchive && (
+            <>
+              the{" "}
+              <Typography.Link
+                href="https://coverartarchive.org"
+                target="_blank"
+              >
+                Cover Art Archive
+              </Typography.Link>
+            </>
+          )}
+          {fromArchive && fromAppleMusic && " and "}
+          {fromAppleMusic && (
+            <Typography.Link href="https://music.apple.com" target="_blank">
+              Apple Music
+            </Typography.Link>
+          )}
         </span>
       </>
     );

@@ -17,10 +17,10 @@ through a GitHub repository of your own.
 - **Your albums:** each has a title, artist, year, cover, format (vinyl, CD,
   cassette, digital or other), whether you own it or want it, and notes for
   anything else, like the pressing or its condition. Find a cover by searching
-  [MusicBrainz](https://musicbrainz.org/), which fills in the year too, or
-  paste a link to one, or have covers found for every album without one, in
-  the background. You're warned before adding an album that's already in your
-  collection.
+  [MusicBrainz](https://musicbrainz.org/) and Apple Music, which fills in the
+  year too, or paste a link to one, or have covers found for every album
+  without one, in the background. You're warned before adding an album that's
+  already in your collection.
 - **Adding by barcode:** scan the barcode on a CD or record with your phone's
   camera, or type the number under it, and MusicBrainz fills in the title,
   artist, year, format and cover.
@@ -47,19 +47,22 @@ through a GitHub repository of your own.
 
 - **It runs in your browser.** Album Tracker is a static web app (React,
   TypeScript, Vite and Ant Design) hosted on GitHub Pages. It has no backend of
-  its own: your device does the work, and only contacts MusicBrainz to find
-  covers and look up barcodes and, if you turn on sync, GitHub.
+  its own: your device does the work, and only contacts MusicBrainz and Apple
+  Music to find covers, MusicBrainz to look up barcodes and, if you turn on
+  sync, GitHub.
 - **Your collection is stored on your device,** in the browser's storage, so it
   opens instantly and works offline. Open tabs stay in step with each other.
 - **The app is stored too.** Once you've opened it, a service worker keeps the
   app and the covers you've seen on your device. New versions download in the
   background, and the app offers to reload into one as soon as it's ready.
-- **Covers come from MusicBrainz.** Searching for a cover looks up matching
-  albums on MusicBrainz and shows their covers from the
-  [Cover Art Archive](https://coverartarchive.org/), straight from your
-  browser. Finding missing covers looks them up ten albums at a time, with one
-  search a second as MusicBrainz asks, and only keeps a cover when the title
-  and artist match, as a wrong cover is worse than none.
+- **Covers come from MusicBrainz, then Apple Music.** Searching for a cover
+  looks up matching albums on MusicBrainz and shows their covers from the
+  [Cover Art Archive](https://coverartarchive.org/), then Apple Music's, all
+  straight from your browser. Finding missing covers looks them up on
+  MusicBrainz ten albums at a time, with one search a second as MusicBrainz
+  asks, and on Apple Music when MusicBrainz has none, every 3 seconds as
+  Apple asks. It only keeps a cover when the title and artist match, as a
+  wrong cover is worse than none.
 - **Barcodes are read on your device.** The camera only runs while the scanner
   is open, and what it sees never leaves your device: the barcode is read in
   the browser, with your browser's own barcode reader where it has one, or
