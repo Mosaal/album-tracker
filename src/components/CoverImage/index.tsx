@@ -31,6 +31,20 @@ const QUICK_LOAD_MS = 100;
 
 const appearedAt = new WeakMap<HTMLImageElement, number>();
 
+// Sites that let covers be fetched with CORS, through all their redirects. The
+// service worker can then see whether a cover loaded and how big it is, so it
+// keeps far more of them offline (see vite.config.ts). Anywhere else might not
+// allow it, and its covers would then fail to load.
+const CORS_HOSTS = new Set(["coverartarchive.org"]);
+
+const allowsCors = (src: string) => {
+  try {
+    return CORS_HOSTS.has(new URL(src).hostname);
+  } catch {
+    return false;
+  }
+};
+
 /** Notes when a cover appears, and shows one that's ready straight away. */
 function watchCover(image: HTMLImageElement | null) {
   if (!image) {
@@ -71,6 +85,7 @@ export function CoverImage({ className, ...props }: CoverImageProps) {
   return (
     <img
       loading="lazy"
+      crossOrigin={allowsCors(props.src) ? "anonymous" : undefined}
       {...props}
       className={className ? `${styles.image} ${className}` : styles.image}
       ref={watchCover}
