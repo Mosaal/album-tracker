@@ -213,7 +213,7 @@ are parts of those.
 | `AlbumCard`          | An album in the grid                                                                                                                                                                        |
 | `AlbumRow`           | An album in the list                                                                                                                                                                        |
 | `AlbumByline`        | The artist and year, like "Miles Davis · 1959"                                                                                                                                              |
-| `CoverImage`         | A cover that fades in once it has loaded, wherever covers show                                                                                                                              |
+| `CoverImage`         | A cover that fades in once it has loaded, wherever covers show. Loads the Cover Art Archive's with CORS, so they can be kept offline                                                        |
 | `AlbumStatusSwitch`  | Owned or wishlisted, switched in one click                                                                                                                                                  |
 | `AlbumNotesButton`   | Shows an album's notes in a popover                                                                                                                                                         |
 | `AlbumActionButtons` | The edit and delete buttons                                                                                                                                                                 |
@@ -985,12 +985,19 @@ manifest, both configured in `vite.config.ts`. It's off in development.
   is left out, and so is ZXing's `.wasm` file: looking a barcode up needs the
   network anyway, and the file is nearly as big as everything else put
   together.
-- **Covers** are saved as they're shown, in a cache called `album-covers` that
-  keeps up to 300. They come from other sites without CORS, so the service
-  worker can't see whether one loaded, and saves the answer as it is. The
+- **Covers** are saved as they're shown, so they stay visible offline.
+  `CoverImage` loads the Cover Art Archive's with CORS
+  (`crossorigin="anonymous"`), which the archive and archive.org allow through
+  both their redirects, so the service worker can see what came back: the
+  `covers` cache keeps only covers that loaded, at their real size, up to
+  5,000. Covers from other sites load without CORS, as a site that doesn't
+  allow it would fail them. The worker can't see whether one of those loaded,
+  so it keeps the answer as it is, in `other-covers`, up to 300, as browsers
+  count each as several megabytes of storage, whatever its size. A copy kept
+  without CORS can't answer a request made with it, hence the two caches, and
+  `main.tsx` deletes `album-covers`, where every cover was kept before. The
   250 px thumbnails, in the cover picker and the music folder list, are left
-  out: they're only shown while choosing, and a thumbnail that failed during an
-  outage would stay broken.
+  out: they're only shown while choosing.
 - **Updates.** `UpdatePrompt` registers the service worker once the page has
   loaded, so it doesn't hold up the first paint, with `watchForUpdates.ts`
   beside it. When the browser finds a new version, it downloads its files in
@@ -1206,6 +1213,7 @@ default, and listen for `storage` events if open tabs should follow.
 | One cover lookup a second                                   | MusicBrainz asks for it, and turns busier clients away                                  | A big library takes a while: about 7 minutes for 400 albums                                    |
 | Deploy on release, not on merge                             | The site is always a released version                                                   | Merged changes wait for the next release                                                       |
 | New versions offered, not forced                            | Reloading by itself could throw away a half-filled form                                 | The old version runs until you reload                                                          |
+| The Cover Art Archive's covers loaded with CORS             | The service worker sees real answers, so it keeps only covers, at their real size       | A cover site that stopped allowing CORS would need taking off the list in `CoverImage`         |
 | Only the rows near the screen, above 100 albums             | 2,000 albums took more than 2 seconds to show, and any change drew every card again     | Find-in-page and screen readers only reach the albums near the screen, and two paths to test   |
 
 ## Known limitations
