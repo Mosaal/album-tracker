@@ -118,7 +118,10 @@ export const comparable = (text: string) =>
     .replace(/^the /, "");
 
 /** Whether these are the same album, whatever the edition. */
-export const isSameAlbum = (album: CoverResult, other: CoverResult) =>
+export const isSameAlbum = (
+  album: { title: string; artist: string },
+  other: { title: string; artist: string },
+) =>
   comparable(withoutEdition(album.title)) ===
     comparable(withoutEdition(other.title)) &&
   comparable(album.artist) === comparable(other.artist);

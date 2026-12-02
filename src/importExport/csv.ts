@@ -10,6 +10,7 @@ const HEADER = [
   "Status",
   "Cover URL",
   "Notes",
+  "Barcode",
 ];
 
 const STATUS_LABELS: Record<Album["status"], string> = {
@@ -18,7 +19,14 @@ const STATUS_LABELS: Record<Album["status"], string> = {
 };
 
 type Column =
-  "title" | "artist" | "year" | "format" | "status" | "coverUrl" | "notes";
+  | "title"
+  | "artist"
+  | "year"
+  | "format"
+  | "status"
+  | "coverUrl"
+  | "notes"
+  | "barcode";
 
 // Header names are compared as lowercase letters only, so "Cover URL",
 // "cover_url" and "coverUrl" all match. Discogs exports call the year
@@ -40,6 +48,9 @@ const COLUMNS: Record<string, Column> = {
   notes: "notes",
   note: "notes",
   collectionnotes: "notes",
+  barcode: "barcode",
+  upc: "barcode",
+  ean: "barcode",
 };
 
 // Spreadsheets run cells that start with these as formulas, so the export
@@ -69,6 +80,7 @@ export function createCsv(albums: Album[]) {
       STATUS_LABELS[album.status],
       album.coverUrl ?? "",
       album.notes ?? "",
+      album.barcode ?? "",
     ]),
   ];
   const lines = rows.map((row) => row.map(toCell).join(",") + "\r\n");
@@ -174,6 +186,7 @@ export function readCsv(text: string) {
         status: read(record, "status").trim().toLowerCase() || "owned",
         coverUrl: read(record, "coverUrl"),
         notes: read(record, "notes"),
+        barcode: read(record, "barcode"),
       }),
     )
     .filter((album) => album !== undefined);

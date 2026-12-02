@@ -132,14 +132,15 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 
 ### `src/albums`: albums and their rules
 
-| File              | What it does                                                                                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `albumStore.ts`   | The collection store: saves the albums and deleted albums in `localStorage`, and announces every change, other tabs' too                                                   |
-| `albumFiles.ts`   | Checks albums read from files (`toAlbum`), finds duplicates, adds imported albums, compares albums found in a music folder with the collection, and words import summaries |
-| `albumFormats.ts` | The five formats, their labels, and the names files use for them                                                                                                           |
-| `albumYears.ts`   | Reads years, and works out decades                                                                                                                                         |
-| `albumList.ts`    | Searches, filters, sorts and groups the albums for the screen, and lists the artists and decades to filter by                                                              |
-| `timestamps.ts`   | Reads and compares dates, and picks the time to record a change at                                                                                                         |
+| File               | What it does                                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `albumStore.ts`    | The collection store: saves the albums and deleted albums in `localStorage`, and announces every change, other tabs' too                                                   |
+| `albumFiles.ts`    | Checks albums read from files (`toAlbum`), finds duplicates, adds imported albums, compares albums found in a music folder with the collection, and words import summaries |
+| `albumFormats.ts`  | The five formats, their labels, and the names files use for them                                                                                                           |
+| `albumYears.ts`    | Reads years, and works out decades                                                                                                                                         |
+| `albumBarcodes.ts` | Reads barcodes, and tells whether two are the same                                                                                                                         |
+| `albumList.ts`     | Searches, filters, sorts and groups the albums for the screen, and lists the artists and decades to filter by                                                              |
+| `timestamps.ts`    | Reads and compares dates, and picks the time to record a change at                                                                                                         |
 
 ### `src/api`: the outside services
 
@@ -226,7 +227,8 @@ are parts of those.
 | `AlbumDetailsDialog` | An album's page, with its tracks and where to listen. `useAlbumDetails.ts` beside it looks the tracks up                                                                                    |
 | `AlbumFormModal`     | The add and edit dialog                                                                                                                                                                     |
 | `AlbumCoverField`    | The cover field, and the cover search                                                                                                                                                       |
-| `BarcodeScanDialog`  | The camera or a typed number, and the barcode lookup                                                                                                                                        |
+| `BarcodeScanDialog`  | The camera or a typed number, and the barcode lookup. Its `ScanPanel` is shared with `BarcodeCheckDialog`                                                                                   |
+| `BarcodeCheckDialog` | Says whether each album scanned is in the collection, and adds it or marks it owned                                                                                                         |
 | `SettingsDialog`     | The grid density and the format for new albums                                                                                                                                              |
 | `SyncSetupDialog`    | Connects to a repository, as a new setup or with a setup code                                                                                                                               |
 | `SyncSettingsDialog` | The sync status, Sync now, the setup code, the token and Disconnect                                                                                                                         |
@@ -276,6 +278,7 @@ Everything is defined in `src/types.ts`. An `Album` has:
 | `year`      | number, optional   | The year it came out                                       |
 | `coverUrl`  | string, optional   | An http or https URL                                       |
 | `format`    | string, optional   | `vinyl`, `cd`, `cassette`, `digital` or `other`            |
+| `barcode`   | string, optional   | The digits of the barcode it was scanned by                |
 | `status`    | string             | `owned` or `wishlisted`                                    |
 | `notes`     | string, optional   | Anything else, like the pressing or its condition          |
 | `addedAt`   | ISO date, optional | When it joined the collection. Sorts **Recently added**    |
@@ -415,13 +418,14 @@ Editing an album, from the click to the commit:
 From top to bottom, it renders `Layout` with the header, which shows
 `CoverFinderStatus` and `SyncStatusButton` while they have something to show;
 the toolbar, with
-`AlbumFilters` on one side and `AlbumViewToggle`, **Add album** and
-`MoreActionsMenu` on the other; `SelectionBar` in selection mode; and
+`AlbumFilters` on one side and `AlbumViewToggle`, the barcode button, **Add
+album** and `MoreActionsMenu` on the other; `SelectionBar` in selection mode; and
 `AlbumView`, with the albums that `selectAlbums` picks, as `AlbumCard`s in a
 grid or `AlbumRow`s in a list. When they're grouped, `groupAlbums` splits them
 into sections, each under a heading, with a divider between them. The
-dialogs come last: `AlbumDetailsDialog`, `AlbumFormModal`, `SyncSetupDialog`,
-`SyncSettingsDialog`, `SettingsDialog` and `MusicFolderDialog`. The last is loaded with `lazy()` and
+dialogs come last: `AlbumDetailsDialog`, `BarcodeCheckDialog`,
+`AlbumFormModal`, `SyncSetupDialog`, `SyncSettingsDialog`, `SettingsDialog` and
+`MusicFolderDialog`. The last is loaded with `lazy()` and
 only rendered once it's first opened, so its code, about 10 kB compressed,
 isn't part of the main bundle.
 
@@ -658,8 +662,10 @@ notes, buttons to listen to it, and its tracks:
 4. A barcode of 8 to 14 digits is looked up on MusicBrainz with
    `lookUpBarcode`. While a lookup runs, no other starts, and a barcode that
    stays in view isn't looked up again.
-5. If MusicBrainz knows it, the title, artist, year, format and cover are filled
-   in, and the dialog closes. The status and notes stay as they were.
+5. If MusicBrainz knows it, the title, artist, year, format, cover and the
+   barcode itself are filled in, and the dialog closes. The status and notes
+   stay as they were. The form shows the barcode, with **Remove**, only when
+   there is one, so a wrong one can be taken off.
 
 The number under the barcode can be typed instead, which is also the way to go
 when there's no camera, no permission to use it, or no secure connection.
@@ -684,6 +690,22 @@ and `purgeZXingModule` lets the next scan try again.
 contents (`destroyOnHidden`), which stops the camera and cancels a lookup.
 Frames are read on the device, and only the number goes to MusicBrainz.
 
+**Checking a barcode,** from the barcode button by **Add album**, says whether
+an album in hand is in the collection, as in a record shop. `BarcodeCheckDialog`
+uses the same `ScanPanel`, which carries on scanning after each album, so one
+can be scanned after another:
+
+- **An album saved with the barcode** is found without a lookup, so offline
+  too. `sameBarcode` (`albums/albumBarcodes.ts`) compares them as GTIN-14, so
+  a UPC matches the EAN-13 it's part of.
+- **Otherwise** the barcode is looked up, and albums with the same title and
+  artist, whatever the edition (`isSameAlbum`), are the same album.
+- **It says** "You have it", or that you have it on another format, or that
+  it's on your wishlist, or not in your collection, and offers **Mark as
+  owned**, **Add to wishlist** or **Add as owned**, which keep the barcode, and
+  **Open album**. Marking an album owned also fills in its format and barcode
+  from the one in hand, unless it has them.
+
 **The lookup** (`api/barcodeLookup.ts`) searches MusicBrainz's releases for the
 barcode. A UPC-A barcode is an EAN-13 one without its leading 0, and MusicBrainz
 has both, so it searches for both forms. From the first match, it takes the
@@ -699,7 +721,7 @@ These are all in the ⋯ menu, `MoreActionsMenu`.
 - **Export as JSON** saves everything about every album:
   `{ "format": "album-tracker", "version": 1, "exportedAt": …, "albums": […] }`.
 - **Export as CSV** has the columns Title, Artist, Year, Format, Status, Cover
-  URL and Notes. It starts with a byte order mark, so Excel reads it as UTF-8.
+  URL, Notes and Barcode. It starts with a byte order mark, so Excel reads it as UTF-8.
   Cells that spreadsheets would run as formulas, like ones starting with `=`,
   get an apostrophe in front, and importing takes it off again.
 - **The files** are named `album-tracker-YYYY-MM-DD`, with the local date. They
@@ -709,7 +731,8 @@ These are all in the ⋯ menu, `MoreActionsMenu`.
   from a sync repository has the same shape as a JSON export, so it can be
   imported too. CSV columns are found by name, ignoring case and anything but
   letters, and by other names for them, like "Released" for the year and
-  "Collection Notes" for the notes, as Discogs exports have. The separator is
+  "Collection Notes" for the notes, as Discogs exports have, or "UPC" and
+  "EAN" for the barcode. The separator is
   whichever of comma, semicolon and tab the header uses most, since Excel uses
   semicolons in some countries. A row without a status is an album you own.
 - **Importing only adds.** `mergeAlbums` skips albums already in the collection,
@@ -818,7 +841,7 @@ deleted albums. The app writes it like this:
 ```json
 {
   "format": "album-tracker",
-  "version": 2,
+  "version": 3,
   "albums": [
     {
       "id": "7d0c9a52-4b1e-4f8a-9d3c-2e6b1a5f8c47",
@@ -826,6 +849,7 @@ deleted albums. The app writes it like this:
       "artist": "Miles Davis",
       "year": 1959,
       "format": "vinyl",
+      "barcode": "5099749523825",
       "status": "owned",
       "coverUrl": "https://coverartarchive.org/release-group/…/front-500",
       "notes": "2015 reissue",
@@ -845,7 +869,8 @@ deleted albums. The app writes it like this:
 - **Small diffs.** The keys are always in the same order (`ALBUM_KEYS`), and the
   deletions are sorted oldest first, so each commit's diff only shows what
   changed.
-- **Versions.** Version 2 added years and notes. An older version of the app
+- **Versions.** Version 2 added years and notes, and version 3 barcodes. An
+  older version of the app
   would drop fields it doesn't know about when it saves, so it refuses to sync
   with a newer file, and asks to be reloaded instead.
 - **Strict reading.** The app saves over this file, so it reads it carefully.

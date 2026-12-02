@@ -17,6 +17,7 @@ const sameDetails = (album: Album, input: AlbumInput) =>
   album.year === input.year &&
   album.coverUrl === input.coverUrl &&
   album.format === input.format &&
+  album.barcode === input.barcode &&
   album.status === input.status &&
   album.notes === input.notes;
 

@@ -5,9 +5,10 @@ import { Album, Collection, DeletedAlbum } from "../types";
 /** The file in the repository that holds the collection. */
 export const SYNC_FILE_NAME = "albums.json";
 const FORMAT = "album-tracker";
-// Version 2 added years and notes. Earlier versions of the app would drop
-// them when saving, so they refuse to sync with a newer file instead.
-const VERSION = 2;
+// Version 2 added years and notes, and version 3 barcodes. Earlier versions
+// of the app would drop them when saving, so they refuse to sync with a newer
+// file instead.
+const VERSION = 3;
 
 /** The file isn't one the app wrote, so it's left alone. */
 export class InvalidSyncFileError extends Error {}
@@ -32,6 +33,7 @@ const ALBUM_KEYS = [
   "artist",
   "year",
   "format",
+  "barcode",
   "status",
   "coverUrl",
   "notes",

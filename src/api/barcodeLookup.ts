@@ -9,11 +9,13 @@ import {
 
 /** An album found by its barcode, to fill in the album form with. */
 export interface BarcodeAlbum {
+  /** The barcode it was found by. */
+  barcode: string;
   title: string;
   artist: string;
   year?: number;
   format?: AlbumFormat;
-  coverUrl: string;
+  coverUrl?: string;
 }
 
 interface ReleaseSearchResponse {
@@ -27,12 +29,6 @@ interface ReleaseSearchResponse {
 
 interface ReleaseGroupResponse {
   "first-release-date"?: string;
-}
-
-/** The digits of a barcode as typed, or undefined if they can't be one. */
-export function toBarcode(text: string) {
-  const digits = text.replace(/[\s-]/g, "");
-  return /^\d{8,14}$/.test(digits) ? digits : undefined;
 }
 
 // A UPC is an EAN-13 that starts with 0, and MusicBrainz has either.
@@ -106,6 +102,7 @@ export async function lookUpBarcode(
 
   const group = release["release-group"];
   return {
+    barcode,
     title: group.title || release.title,
     artist: creditedArtist(release["artist-credit"]),
     year: await firstReleaseYear(group.id, signal),
