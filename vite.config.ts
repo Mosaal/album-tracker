@@ -17,10 +17,10 @@ export default defineConfig(({ mode }) => ({
     },
     // Makes the built app installable and usable offline. Off in dev.
     VitePWA({
-      registerType: "autoUpdate",
-      // The registration script waits for the page to load anyway, so it
-      // shouldn't hold up the first paint.
-      injectRegister: "script-defer",
+      // A new version waits until it's told to take over, which UpdatePrompt
+      // offers, and the app registers the service worker itself.
+      registerType: "prompt",
+      injectRegister: false,
       manifest: {
         name: "Album Tracker",
         short_name: "Albums",
