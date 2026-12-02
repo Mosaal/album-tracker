@@ -17,6 +17,7 @@ vi.mock("../../barcodes/barcodeReader", () => ({
 }));
 
 const OK_COMPUTER: BarcodeAlbum = {
+  barcode: "0724385522925",
   title: "OK Computer",
   artist: "Radiohead",
   year: 1997,
@@ -127,6 +128,23 @@ describe("scanning a barcode in the album form", () => {
       ...OK_COMPUTER,
       status: "owned",
     });
+  });
+
+  // A wrong barcode would find the wrong album when barcodes are checked.
+  it("shows the barcode it was scanned by, which can be taken off", async () => {
+    getUserMedia.mockRejectedValue(noCamera("NotFoundError"));
+    vi.mocked(lookUpBarcode).mockResolvedValue(OK_COMPUTER);
+    const { user, form, scanner, onSubmit } = await openScanner();
+    await typeBarcode(user, scanner, OK_COMPUTER.barcode);
+    await waitFor(() => expect(scanner).not.toBeVisible());
+
+    expect(within(form).getByText("Barcode 0724385522925")).toBeVisible();
+    await user.click(within(form).getByRole("button", { name: "Remove" }));
+    expect(within(form).queryByText(/^Barcode/)).toBeNull();
+    await user.click(within(form).getByRole("button", { name: "Add" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "OK Computer", barcode: undefined }),
+    );
   });
 
   it("reads a barcode with the camera, and stops the camera once the album's found", async () => {

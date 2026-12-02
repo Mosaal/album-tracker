@@ -4,6 +4,7 @@ export * from "./AlbumFilters";
 export * from "./AlbumFormModal";
 export * from "./AlbumView";
 export * from "./AlbumViewToggle";
+export * from "./BarcodeCheckDialog";
 export * from "./CoverFinderStatus";
 export * from "./MoreActionsMenu";
 export * from "./SelectionBar";

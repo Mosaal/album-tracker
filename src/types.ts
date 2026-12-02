@@ -8,6 +8,8 @@ export interface Album {
   year?: number;
   coverUrl?: string;
   format?: AlbumFormat;
+  /** The digits of its barcode, as scanned, so it's found by the barcode. */
+  barcode?: string;
   status: "owned" | "wishlisted";
   /** Anything else worth noting, like the pressing or its condition. */
   notes?: string;
