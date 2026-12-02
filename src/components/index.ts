@@ -1,4 +1,5 @@
 export * from "./Layout";
+export * from "./AlbumDetailsDialog";
 export * from "./AlbumFilters";
 export * from "./AlbumFormModal";
 export * from "./AlbumView";

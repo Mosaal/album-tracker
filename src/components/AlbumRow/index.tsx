@@ -1,6 +1,7 @@
 import { memo, useState } from "react";
 import { Avatar, Card, Flex, Tag, theme, Typography } from "antd";
 import { PictureOutlined } from "@ant-design/icons";
+import { createStyles } from "antd-style";
 
 import { FORMAT_LABELS } from "../../albums/albumFormats";
 import { Album } from "../../types";
@@ -11,37 +12,71 @@ import { AlbumNotesButton } from "../AlbumNotesButton";
 import { AlbumStatusSwitch } from "../AlbumStatusSwitch";
 import { CoverImage } from "../CoverImage";
 
-function AlbumThumbnail({ album }: { album: Album }) {
+const useThumbnailStyles = createStyles(({ token }) => ({
+  // Opens the album's page.
+  button: {
+    display: "flex",
+    flexShrink: 0,
+    padding: 0,
+    border: 0,
+    borderRadius: token.borderRadius,
+    background: "none",
+    cursor: "pointer",
+    "&:focus-visible": {
+      outline: `${token.lineWidthFocus}px solid ${token.colorPrimaryBorder}`,
+      outlineOffset: 1,
+    },
+  },
+}));
+
+interface AlbumThumbnailProps {
+  album: Album;
+  onOpen: (album: Album) => void;
+}
+
+function AlbumThumbnail({ album, onOpen }: AlbumThumbnailProps) {
   const { token } = theme.useToken();
+  const { styles } = useThumbnailStyles();
   // Tracks the URL that failed, so editing in a different one tries again.
   const [failedUrl, setFailedUrl] = useState<string>();
   const coverUrl = album.coverUrl === failedUrl ? undefined : album.coverUrl;
 
   return (
-    <Avatar
-      shape="square"
-      size={64}
-      icon={<PictureOutlined />}
-      // antd clears the square's background behind an image, which would leave
-      // it blank while the cover loads.
-      style={coverUrl ? { background: token.colorTextPlaceholder } : undefined}
-      // An image rather than its URL, so it only loads when scrolled near.
-      src={
-        coverUrl ? (
-          <CoverImage
-            key={coverUrl}
-            src={coverUrl}
-            alt={album.title}
-            onError={() => setFailedUrl(coverUrl)}
-          />
-        ) : undefined
-      }
-    />
+    <button
+      type="button"
+      className={styles.button}
+      aria-label={`Open ${album.title}`}
+      onClick={() => onOpen(album)}
+    >
+      <Avatar
+        shape="square"
+        size={64}
+        icon={<PictureOutlined />}
+        // antd clears the square's background behind an image, which would leave
+        // it blank while the cover loads.
+        style={
+          coverUrl ? { background: token.colorTextPlaceholder } : undefined
+        }
+        // An image rather than its URL, so it only loads when scrolled near.
+        src={
+          coverUrl ? (
+            <CoverImage
+              key={coverUrl}
+              src={coverUrl}
+              alt={album.title}
+              onError={() => setFailedUrl(coverUrl)}
+            />
+          ) : undefined
+        }
+      />
+    </button>
   );
 }
 
 interface AlbumRowProps {
   album: Album;
+  /** Shows the album's page, when its thumbnail is clicked. */
+  onOpen: (album: Album) => void;
   onEdit: (album: Album) => void;
   onDelete: (album: Album) => void;
   onStatusChange: (album: Album, status: Album["status"]) => void;
@@ -57,6 +92,7 @@ interface AlbumRowProps {
 // render every row again.
 export const AlbumRow = memo(function AlbumRow({
   album,
+  onOpen,
   onEdit,
   onDelete,
   onStatusChange,
@@ -73,7 +109,7 @@ export const AlbumRow = memo(function AlbumRow({
     <Card size="small">
       {selection && <AlbumCheckbox album={album} selection={selection} />}
       <Flex gap="16px" align="center">
-        <AlbumThumbnail album={album} />
+        <AlbumThumbnail album={album} onOpen={onOpen} />
         <Flex vertical flex={1} style={{ minWidth: 0 }}>
           <Typography.Text strong ellipsis>
             {album.title}

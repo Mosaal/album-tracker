@@ -21,6 +21,9 @@ through a GitHub repository of your own.
   year too, or paste a link to one, or have covers found for every album
   without one, in the background. You're warned before adding an album that's
   already in your collection.
+- **Each album's page:** tap a cover to see the album bigger, with its notes,
+  its tracks and how long they are, from MusicBrainz, and buttons to listen
+  to it on Spotify, Apple Music or YouTube Music.
 - **Adding by barcode:** scan the barcode on a CD or record with your phone's
   camera, or type the number under it, and MusicBrainz fills in the title,
   artist, year, format and cover.
@@ -48,8 +51,8 @@ through a GitHub repository of your own.
 - **It runs in your browser.** Album Tracker is a static web app (React,
   TypeScript, Vite and Ant Design) hosted on GitHub Pages. It has no backend of
   its own: your device does the work, and only contacts MusicBrainz and Apple
-  Music to find covers, MusicBrainz to look up barcodes and, if you turn on
-  sync, GitHub.
+  Music to find covers, MusicBrainz to look up barcodes and albums' tracks
+  and, if you turn on sync, GitHub.
 - **Your collection is stored on your device,** in the browser's storage, so it
   opens instantly and works offline. Open tabs stay in step with each other.
 - **The app is stored too.** Once you've opened it, a service worker keeps the

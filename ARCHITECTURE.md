@@ -19,6 +19,7 @@ When a change makes something here wrong, update it in the same pull request.
 - [The screen](#the-screen)
 - [Album rules](#album-rules)
 - [Covers](#covers)
+- [Album pages](#album-pages)
 - [Barcodes](#barcodes)
 - [Import and export](#import-and-export)
 - [Sync](#sync)
@@ -144,10 +145,11 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 
 | File               | What it does                                                                             |
 | ------------------ | ---------------------------------------------------------------------------------------- |
-| `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and the helpers the two files below share         |
+| `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and helpers for the files that ask it             |
 | `coverArt.ts`      | Finds covers by title and artist, for one album or ten at once, and picks out an album's |
 | `barcodeLookup.ts` | Finds an album by its barcode                                                            |
 | `appleMusic.ts`    | Finds covers on Apple Music, with the iTunes Search API, for what MusicBrainz lacks      |
+| `albumDetails.ts`  | Finds an album's tracks, from the release that stands for it                             |
 | `github.ts`        | A small GitHub client: open a repository, read and save a file, and explain failures     |
 
 ### `src/barcodes`: reading barcodes
@@ -221,6 +223,7 @@ are parts of those.
 | `AlbumActionButtons` | The edit and delete buttons                                                                                                                                                                 |
 | `AlbumCheckbox`      | Picks an album in selection mode                                                                                                                                                            |
 | `SelectionBar`       | What to do with the selected albums                                                                                                                                                         |
+| `AlbumDetailsDialog` | An album's page, with its tracks and where to listen. `useAlbumDetails.ts` beside it looks the tracks up                                                                                    |
 | `AlbumFormModal`     | The add and edit dialog                                                                                                                                                                     |
 | `AlbumCoverField`    | The cover field, and the cover search                                                                                                                                                       |
 | `BarcodeScanDialog`  | The camera or a typed number, and the barcode lookup                                                                                                                                        |
@@ -417,8 +420,8 @@ the toolbar, with
 `AlbumView`, with the albums that `selectAlbums` picks, as `AlbumCard`s in a
 grid or `AlbumRow`s in a list. When they're grouped, `groupAlbums` splits them
 into sections, each under a heading, with a divider between them. The
-dialogs come last: `AlbumFormModal`, `SyncSetupDialog`, `SyncSettingsDialog`,
-`SettingsDialog` and `MusicFolderDialog`. The last is loaded with `lazy()` and
+dialogs come last: `AlbumDetailsDialog`, `AlbumFormModal`, `SyncSetupDialog`,
+`SyncSettingsDialog`, `SettingsDialog` and `MusicFolderDialog`. The last is loaded with `lazy()` and
 only rendered once it's first opened, so its code, about 10 kB compressed,
 isn't part of the main bundle.
 
@@ -452,6 +455,13 @@ Some details:
   `AlbumRow` are memoised, `App` gives them handlers that stay the same, and
   selection reaches them as a plain `selected` flag. So flipping a switch,
   ticking an album or opening a dialog renders one card, not all of them.
+- **An album's page** opens from its cover in the grid, or its thumbnail in
+  the list, both buttons named "Open" and the title. In selection mode the
+  checkbox covers the card, so a tap there picks the album instead. `App`
+  keeps the album's id, so the page shows the album as it changes, and keeps
+  it while the page closes, so the dialog doesn't empty as it animates out.
+  **Edit** closes the page and opens the edit form. See
+  [Album pages](#album-pages).
 - **The add and edit form** wraps the whole dialog in its `Form`, through
   `modalRender`, so Enter and the button in the footer submit it, and the footer
   can see the fields. A click outside doesn't close it, so a half-filled form
@@ -607,6 +617,36 @@ while the app is open:
   with SVG rather than antd's `Progress`, which would add to the main bundle.
   Clicking it says how far it's got, and offers **Stop**. When a run ends,
   `App.tsx` says how it went (`describeCoverSearch`).
+
+## Album pages
+
+`AlbumDetailsDialog` shows an album's cover, artist, year, status, format and
+notes, buttons to listen to it, and its tracks:
+
+- **Listening** links search for the artist and title, without the edition,
+  on Spotify, Apple Music and YouTube Music. On a phone with the app, the link
+  opens it.
+- **The tracks** come from `getAlbumDetails` (`api/albumDetails.ts`), in up to
+  three requests to MusicBrainz:
+  1. **The release group,** from the album's cover when that's the Cover Art
+     Archive's (`releaseGroupOfCover`), which saves a request, or else from a
+     search, with the matching that finding covers uses.
+  2. **Its releases,** up to 100, with what each came on (`inc=media`).
+     `pickRelease` takes one on the album's format, or else on CD, then
+     digital; official before promotions and bootlegs; the earliest, with an
+     exact date before one with only a year; and on the fewest discs, rather
+     than a deluxe edition. A CD and a record of the same album can number
+     their tracks differently, "1" or "A1".
+  3. **That release,** with its tracks, their lengths and its labels
+     (`inc=recordings+labels`).
+- **The page says where they're from:** the year and format of that release,
+  its labels and catalogue numbers, and a link to it on MusicBrainz. A release
+  of more than one disc shows each under its own heading.
+- **Looking up** happens while the page is open: `useAlbumDetails` beside it
+  keeps each lookup for as long as the app is open, so opening an album again
+  shows its tracks straight away. A failure isn't kept, and the page offers
+  **Try again**. Offline, it says the tracks show once you're connected. An
+  album MusicBrainz doesn't have says so.
 
 ## Barcodes
 
