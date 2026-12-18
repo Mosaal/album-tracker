@@ -45,4 +45,24 @@ describe("CoverImage", () => {
     expect(cover).toBeVisible();
     expect(fades(cover)).toBe(false);
   });
+
+  // So the service worker can see what came back, and keep more of them.
+  it("loads the Cover Art Archive's covers with CORS, and other sites' without", () => {
+    render(
+      <>
+        <CoverImage
+          src="https://coverartarchive.org/release-group/8e8a594f/front-500"
+          alt="Kind of Blue"
+        />
+        <CoverImage src="https://example.com/blue.jpg" alt="Blue" />
+      </>,
+    );
+    expect(screen.getByRole("img", { name: "Kind of Blue" })).toHaveAttribute(
+      "crossorigin",
+      "anonymous",
+    );
+    expect(screen.getByRole("img", { name: "Blue" })).not.toHaveAttribute(
+      "crossorigin",
+    );
+  });
 });
