@@ -3,7 +3,7 @@ import { AlbumFormat } from "../types";
 import { toAlbumFormat } from "./barcodeLookup";
 import {
   CoverQuery,
-  matchCovers,
+  matchAlbums,
   searchCovers,
   withoutEdition,
 } from "./coverArt";
@@ -172,7 +172,7 @@ export async function getAlbumDetails(
 ): Promise<AlbumDetails | undefined> {
   const groupId =
     releaseGroupOfCover(album.coverUrl) ??
-    matchCovers(
+    matchAlbums(
       album,
       await searchCovers(withoutEdition(album.title), album.artist, signal),
     )[0]?.id;
