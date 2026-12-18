@@ -35,7 +35,7 @@ When a change makes something here wrong, update it in the same pull request.
 
 Album Tracker is a static web app: HTML, JavaScript and CSS, served by GitHub
 Pages. There's no Album Tracker server, API or database. Everything happens in
-the browser, which talks to two outside services directly.
+the browser, which talks to the outside services directly.
 
 ```mermaid
 flowchart TB
@@ -48,12 +48,14 @@ flowchart TB
         engine["Sync engine<br/>sync/engine.ts"]
     end
     mb["MusicBrainz and<br/>Cover Art Archive"]
+    shops["iTunes Store and<br/>your Discogs account"]
     repo["Your GitHub repository<br/>albums.json"]
 
     pages -->|the app's files| sw
     sw -->|the app, online or offline| ui
     ui -->|changes, through hooks| store
     ui -->|cover searches and barcodes| mb
+    ui -->|prices| shops
     store <--> storage
     store <--> engine
     engine <-->|GitHub's API| repo
@@ -66,8 +68,10 @@ flowchart TB
   store that the interface and the sync engine share.
 - **MusicBrainz and the Cover Art Archive** are called straight from the
   browser, to find covers and look up barcodes, and so is Apple Music's
-  search, for covers MusicBrainz doesn't have. None needs a key, and all allow
-  requests from other sites.
+  search, for covers MusicBrainz doesn't have, and the iTunes Store's prices.
+  None needs a key, and all allow requests from other sites.
+- **Discogs' prices** are optional. Discogs needs a token for every request,
+  so each person who wants them connects their own Discogs account.
 - **Sync** is optional. Once it's on, the sync engine keeps the collection in
   step with `albums.json` in a GitHub repository that belongs to the user.
 - **A service worker** keeps the app's files and the covers on the device, so
@@ -79,10 +83,11 @@ A few ideas explain most of the decisions below.
 
 - **No server of its own.** Album Tracker isn't a hosted service. Anything
   stored beyond one browser goes somewhere each person sets up for themselves:
-  their own GitHub repository. Nobody has to run, pay for or trust a server.
+  their own GitHub repository. A service that needs an account, like Discogs,
+  uses each person's own. Nobody has to run, pay for or trust a server.
 - **Local first.** The collection is read and saved on the device, without
-  waiting for the network. Covers, barcodes and sync add to the app, but it
-  works without them.
+  waiting for the network. Covers, barcodes, prices and sync add to the app,
+  but it works without them.
 - **Don't lose albums.** Everything read from outside is checked. A file the
   app can't fully read is left alone rather than saved over. Deleting can be
   undone, deleted albums are remembered so sync can't bring them back, and
@@ -145,14 +150,15 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 
 ### `src/api`: the outside services
 
-| File               | What it does                                                                             |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and helpers for the files that ask it             |
-| `coverArt.ts`      | Finds covers by title and artist, for one album or ten at once, and picks out an album's |
-| `barcodeLookup.ts` | Finds an album by its barcode                                                            |
-| `appleMusic.ts`    | Finds covers on Apple Music, with the iTunes Search API, for what MusicBrainz lacks      |
-| `albumDetails.ts`  | Finds an album's tracks, from the release that stands for it                             |
-| `github.ts`        | A small GitHub client: open a repository, read and save a file, and explain failures     |
+| File               | What it does                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `musicBrainz.ts`   | Requests to MusicBrainz, with retries, and helpers for the files that ask it                                                             |
+| `coverArt.ts`      | Finds covers by title and artist, for one album or ten at once, and picks out an album among search results, as tracks and prices do too |
+| `barcodeLookup.ts` | Finds an album by its barcode                                                                                                            |
+| `appleMusic.ts`    | Finds covers on Apple Music, with the iTunes Search API, for what MusicBrainz lacks, and what albums cost in the iTunes Store            |
+| `discogs.ts`       | Connects a Discogs account by its token, finds how many copies of an album are for sale on Discogs and from how much, and links to them  |
+| `albumDetails.ts`  | Finds an album's tracks, from the release that stands for it                                                                             |
+| `github.ts`        | A small GitHub client: open a repository, read and save a file, and explain failures                                                     |
 
 ### `src/barcodes`: reading barcodes
 
@@ -198,6 +204,7 @@ Tests sit next to the code they test, as `*.test.ts` or `*.test.tsx`.
 | `useCoverFinder.ts` | Creates the cover finder, and stops it when the app closes                                                   |
 | `useGitHubSync.ts`  | Creates and starts the sync engine, and follows its state                                                    |
 | `useSettings.ts`    | This device's settings                                                                                       |
+| `useLookup.ts`      | Looks something up while a component is shown, and keeps what it found while the app is open, or for a while |
 | `useThemeMode.ts`   | Light, dark or the system's theme, whichever was chosen                                                      |
 | `useMediaQuery.ts`  | Whether a CSS media query matches                                                                            |
 
@@ -227,12 +234,13 @@ are parts of those.
 | `AlbumActionButtons`    | The edit and delete buttons                                                                                                                                                                 |
 | `AlbumCheckbox`         | Picks an album in selection mode                                                                                                                                                            |
 | `SelectionBar`          | What to do with the selected albums                                                                                                                                                         |
-| `AlbumDetailsDialog`    | An album's page, with its tracks and where to listen. `useAlbumDetails.ts` beside it looks the tracks up                                                                                    |
+| `AlbumDetailsDialog`    | An album's page: where to listen, and its tracks and where to buy it, in tabs. `useAlbumDetails.ts` beside it looks the tracks up                                                           |
+| `AlbumOffers`           | The album page's **Buy** tab: Discogs, the iTunes Store and Bandcamp, with prices where they're known                                                                                       |
 | `AlbumFormModal`        | The add and edit dialog                                                                                                                                                                     |
 | `AlbumCoverField`       | The cover field, and the cover search                                                                                                                                                       |
 | `BarcodeScanDialog`     | The camera or a typed number, and the barcode lookup. Its `ScanPanel` is shared with `BarcodeCheckDialog`                                                                                   |
 | `BarcodeCheckDialog`    | Says whether each album scanned is in the collection, and adds it or marks it owned                                                                                                         |
-| `SettingsDialog`        | The grid density and the format for new albums                                                                                                                                              |
+| `SettingsDialog`        | The grid density, the format for new albums, and the Discogs account                                                                                                                        |
 | `SyncSetupDialog`       | Connects to a repository, as a new setup or with a setup code                                                                                                                               |
 | `SyncSettingsDialog`    | The sync status, Sync now, the setup code, the token and Disconnect                                                                                                                         |
 | `SyncStatusButton`      | The sync icon in the header                                                                                                                                                                 |
@@ -298,21 +306,22 @@ The other types:
   devices delete their copy too, rather than syncing it back.
 - **`Collection`** (`{ albums, deleted }`) is everything saved about the
   collection, and what the store and sync work with.
-- **`Settings`** has the grid density, the format for new albums, and the view,
-  sort order and grouping last chosen. Settings belong to the device and aren't
+- **`Settings`** has the grid density, the format for new albums, the view,
+  sort order and grouping last chosen, and the Discogs account connected, if
+  there is one (`DiscogsAccount`). Settings belong to the device and aren't
   synced.
 
 ## Where data is kept
 
 The app saves everything in `localStorage`:
 
-| Key                         | Holds                                              | Used by                                                        |
-| --------------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
-| `album-tracker:albums`      | The albums, in the order they were added           | `albums/albumStore.ts`                                         |
-| `album-tracker:deleted`     | The ids of deleted albums, and when                | `albums/albumStore.ts`                                         |
-| `album-tracker:settings`    | The settings                                       | `hooks/useSettings.ts`                                         |
-| `album-tracker:theme`       | `light` or `dark`, or nothing to follow the system | `hooks/useThemeMode.ts`, and `index.html` before the app loads |
-| `album-tracker:github-sync` | The repository and token, while syncing            | `sync/config.ts`                                               |
+| Key                         | Holds                                                    | Used by                                                        |
+| --------------------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
+| `album-tracker:albums`      | The albums, in the order they were added                 | `albums/albumStore.ts`                                         |
+| `album-tracker:deleted`     | The ids of deleted albums, and when                      | `albums/albumStore.ts`                                         |
+| `album-tracker:settings`    | The settings, with the Discogs token if one is connected | `hooks/useSettings.ts`                                         |
+| `album-tracker:theme`       | `light` or `dark`, or nothing to follow the system       | `hooks/useThemeMode.ts`, and `index.html` before the app loads |
+| `album-tracker:github-sync` | The repository and token, while syncing                  | `sync/config.ts`                                               |
 
 Every key starts with `album-tracker:`, because the storage is shared with
 anything else on the same origin. Settings, the theme and the sync config fall
@@ -415,8 +424,8 @@ Editing an album, from the click to the commit:
   filters, the selection, and which dialog is open. These last until the page
   closes.
 - **Settings:** the view (grid or list), the sort order and the grouping, saved
-  so that each device opens the way it was left, plus the grid density and the
-  format for new albums.
+  so that each device opens the way it was left, plus the grid density, the
+  format for new albums and the Discogs account.
 
 From top to bottom, it renders `Layout` with the header, which shows
 `CoverFinderStatus` and `SyncStatusButton` while they have something to show;
@@ -467,8 +476,11 @@ Some details:
   checkbox covers the card, so a tap there picks the album instead. `App`
   keeps the album's id, so the page shows the album as it changes, and keeps
   it while the page closes, so the dialog doesn't empty as it animates out.
-  **Edit** closes the page and opens the edit form. See
-  [Album pages](#album-pages).
+  **Edit** closes the page and opens the edit form. **Connect your Discogs
+  account**, on its **Buy** tab, opens the settings over the page, which stays
+  open beneath them. Two dialogs open at once stack in the order they're in the
+  page, so `SettingsDialog` is added afresh each time it opens
+  (`destroyOnHidden`), which puts it last. See [Album pages](#album-pages).
 - **Pick something to play,** in the ⋯ menu, opens the page of an album owned,
   at random: one of those shown, so a filter for vinyl picks a record, or of
   all those owned when none are shown, and not the one just shown. Opened that
@@ -639,7 +651,12 @@ while the app is open:
 ## Album pages
 
 `AlbumDetailsDialog` shows an album's cover, artist, year, status, format and
-notes, buttons to listen to it, and its tracks:
+notes, buttons to listen to it, and two tabs: **Tracks** and **Buy**. An album
+on the wishlist opens on **Buy**, as it's one to buy, and the others on
+**Tracks**. antd only renders a tab once it's chosen, so each tab looks
+things up the first time it's shown, and keeps them while the page is open.
+The page is keyed by the album, so **Pick another** opens the next one on its
+own tab.
 
 - **Listening** links search for the artist and title, without the edition,
   on Spotify, Apple Music and YouTube Music. On a phone with the app, the link
@@ -657,14 +674,81 @@ notes, buttons to listen to it, and its tracks:
      their tracks differently, "1" or "A1".
   3. **That release,** with its tracks, their lengths and its labels
      (`inc=recordings+labels`).
-- **The page says where they're from:** the year and format of that release,
-  its labels and catalogue numbers, and a link to it on MusicBrainz. A release
-  of more than one disc shows each under its own heading.
-- **Looking up** happens while the page is open: `useAlbumDetails` beside it
-  keeps each lookup for as long as the app is open, so opening an album again
-  shows its tracks straight away. A failure isn't kept, and the page offers
-  **Try again**. Offline, it says the tracks show once you're connected. An
-  album MusicBrainz doesn't have says so.
+- **The tab says where they're from:** how many tracks there are and how long
+  they last, the year and format of that release, its labels and catalogue
+  numbers, and a link to it on MusicBrainz. A release of more than one disc
+  shows each under its own heading.
+- **Looking up** goes through `useLookup` (`hooks/useLookup.ts`), which keeps
+  each lookup for as long as the app is open, so opening an album again shows
+  its tracks straight away. A failure isn't kept, and the tab offers **Try
+  again**. Offline, it says the tracks show once you're connected. An album
+  MusicBrainz doesn't have says so.
+
+### Where to buy
+
+`AlbumOffers` lists three shops on the **Buy** tab, each with a button that
+opens the album there:
+
+- **Discogs,** the marketplace for records, CDs and tapes, new and used. With
+  a Discogs account connected, `findDiscogsOffer` (`api/discogs.ts`) searches
+  Discogs' master releases, which gather every version of an album, by the
+  artist and the title without its edition, and picks the album with the same
+  matching as covers (`matchAlbums`), reading Discogs' "Nirvana (2)" and
+  "Radiohead\*" as plain names. An album with no master release is looked up
+  among the releases instead. Then it reads that master release, or release,
+  for how many copies are for sale and the lowest price, in the account's
+  currency. That's two requests, or three for an album with only a release.
+  The button opens the marketplace's copies, only those on the album's format
+  when it's vinyl, a CD or a cassette. Without an account, the row searches
+  Discogs' marketplace by the artist and title, and offers to connect one,
+  which opens the settings over the page.
+- **The iTunes Store,** for a download. `findAppleMusicOffer`
+  (`api/appleMusic.ts`) searches Apple's catalogue as for covers, and takes
+  the price of the first result that's the same album and for sale, leaving
+  out singles. It's the store for the device's region, so the price is in its
+  currency. The button adds `app=itunes` to Apple's link, which opens the
+  iTunes Store rather than Apple Music on Apple's devices.
+- **Bandcamp,** which has no API, only gets a search for albums.
+
+Prices are kept for an hour (`createLookupCache` with a maximum age), as they
+change, and Discogs asks that its data isn't shown more than six hours after
+it gave it. A tab left open in the background, as on a phone, looks prices up
+again when the app comes back, if they're older than that. A shop that
+fails says why: offline, or Discogs busy (429) or unreachable, with **Try
+again**, or Discogs no longer accepting the token, with a button to the
+settings.
+
+### Discogs
+
+Discogs' API needs a token for every request, even a search, and allows
+requests from other sites. An app's own key and secret can't be kept secret in
+a browser, so each person connects their own account, with a personal access
+token from Discogs' developer settings, the way sync uses each person's GitHub
+token:
+
+- **Connecting,** in Settings, checks the token with `GET /oauth/identity`,
+  then reads the account's profile, `GET /users/{username}`, for the currency
+  it buys in. `DiscogsAccount` keeps the token, the username and that
+  currency in the settings, as plain text, like the GitHub token. Prices are
+  asked for in that currency (`curr_abbr`). **Disconnect** forgets them.
+- **The token goes in the `Authorization` header,** as `Discogs token=…`,
+  which Discogs' preflight allows, rather than in the URL.
+- **A token Discogs turns away** gets a 401 without the headers that let other
+  sites read it, so the browser reports a failed request, as when Discogs is
+  down. So after a failure while online, `getFromDiscogs` asks Discogs once
+  without the token: if it answers, the token was refused (`unauthorized`),
+  and if not, Discogs is `unavailable`.
+- **Limits:** 60 requests a minute for each account. A page asks at most four
+  times.
+- **What Discogs asks of apps:** "Data provided by Discogs", next to its
+  data and linked to the page it came from, without `nofollow`, which the
+  **Buy** tab shows; and a notice that the app isn't affiliated with Discogs,
+  which Settings and the README show. Its marketplace data can't be used
+  commercially or passed on, and the app only shows it to the account that
+  asked for it.
+
+A personal access token can reach the whole account, not just its data, so
+the token field says so.
 
 ## Barcodes
 
@@ -1309,27 +1393,30 @@ default, and listen for `storage` events if open tabs should follow.
 
 ## Decisions and trade-offs
 
-| Decision                                                          | Why                                                                                     | The cost                                                                                       |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| No server: sync through each person's own GitHub repository       | Nothing to run or pay for, people own their data, and the history is a backup           | Setting up sync takes a GitHub account, a repository and a token                               |
-| `localStorage`, not IndexedDB                                     | Synchronous, so the first render has the albums, and `storage` events keep tabs in step | About 5 MB, the whole list is saved on every change, and Safari can clear it                   |
-| One store for the interface and sync                              | Each sees the other's changes, with nothing to wire up                                  | None to speak of                                                                               |
-| The latest change wins, for each album                            | Simple and predictable, and the file stays plain JSON                                   | If two devices change different fields of an album between syncs, only the later change stays  |
-| Deletions remembered forever                                      | A device that's been offline can't bring deleted albums back                            | The list only grows, though each entry is tiny                                                 |
-| The whole collection in one file                                  | One request to read it and one to save, and it's easy to read and edit on GitHub        | Devices saving at once conflict, which retrying handles                                        |
-| Tokens pasted in, not signing in with GitHub                      | Signing in needs a server                                                               | More steps to set up, and a token saved on each device                                         |
-| Setup codes to copy, not QR codes                                 | The iPhone's Camera app can't copy text from a QR code                                  | Getting the code to the other device is up to you                                              |
-| Ant Design                                                        | Complete, accessible components, with themes                                            | A large bundle, which the app shell and the service worker make up for                         |
-| The browser's barcode reader, or ZXing loaded when needed         | The browser's is built in, and ZXing covers iPhones without slowing anyone else         | Two paths to test                                                                              |
-| Music folders read in the browser, from their tags                | Nothing is uploaded, and no server is needed                                            | Files with poor tags fall back to folder names, and some albums need fixing by hand afterwards |
-| Covers for music folders from their MusicBrainz ids, first        | They're exact, and need no search                                                       | Albums whose files have no ids wait for the cover finder                                       |
-| Missing covers only when the title and artist match               | A wrong cover is worse than none                                                        | Albums named differently from MusicBrainz get none, and need **Find covers** by hand           |
-| One MusicBrainz search a second, for up to ten albums             | MusicBrainz asks for it, and turns busier clients away                                  | A big library still takes a while: about a minute and a half for 400 albums                    |
-| Apple Music's covers when MusicBrainz has none                    | Apple has artwork for a lot that MusicBrainz lacks, with no key, and allows CORS        | A search every 3 seconds, and terms written for apps that send people to Apple's store         |
-| Deploy on release, not on merge                                   | The site is always a released version                                                   | Merged changes wait for the next release                                                       |
-| New versions offered, not forced                                  | Reloading by itself could throw away a half-filled form                                 | The old version runs until you reload                                                          |
-| The Cover Art Archive's and Apple Music's covers loaded with CORS | The service worker sees real answers, so it keeps only covers, at their real size       | A cover site that stopped allowing CORS would need taking off the list in `CoverImage`         |
-| Only the rows near the screen, above 100 albums                   | 2,000 albums took more than 2 seconds to show, and any change drew every card again     | Find-in-page and screen readers only reach the albums near the screen, and two paths to test   |
+| Decision                                                          | Why                                                                                         | The cost                                                                                                 |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| No server: sync through each person's own GitHub repository       | Nothing to run or pay for, people own their data, and the history is a backup               | Setting up sync takes a GitHub account, a repository and a token                                         |
+| `localStorage`, not IndexedDB                                     | Synchronous, so the first render has the albums, and `storage` events keep tabs in step     | About 5 MB, the whole list is saved on every change, and Safari can clear it                             |
+| One store for the interface and sync                              | Each sees the other's changes, with nothing to wire up                                      | None to speak of                                                                                         |
+| The latest change wins, for each album                            | Simple and predictable, and the file stays plain JSON                                       | If two devices change different fields of an album between syncs, only the later change stays            |
+| Deletions remembered forever                                      | A device that's been offline can't bring deleted albums back                                | The list only grows, though each entry is tiny                                                           |
+| The whole collection in one file                                  | One request to read it and one to save, and it's easy to read and edit on GitHub            | Devices saving at once conflict, which retrying handles                                                  |
+| Tokens pasted in, not signing in with GitHub                      | Signing in needs a server                                                                   | More steps to set up, and a token saved on each device                                                   |
+| Setup codes to copy, not QR codes                                 | The iPhone's Camera app can't copy text from a QR code                                      | Getting the code to the other device is up to you                                                        |
+| Ant Design                                                        | Complete, accessible components, with themes                                                | A large bundle, which the app shell and the service worker make up for                                   |
+| The browser's barcode reader, or ZXing loaded when needed         | The browser's is built in, and ZXing covers iPhones without slowing anyone else             | Two paths to test                                                                                        |
+| Music folders read in the browser, from their tags                | Nothing is uploaded, and no server is needed                                                | Files with poor tags fall back to folder names, and some albums need fixing by hand afterwards           |
+| Covers for music folders from their MusicBrainz ids, first        | They're exact, and need no search                                                           | Albums whose files have no ids wait for the cover finder                                                 |
+| Missing covers only when the title and artist match               | A wrong cover is worse than none                                                            | Albums named differently from MusicBrainz get none, and need **Find covers** by hand                     |
+| One MusicBrainz search a second, for up to ten albums             | MusicBrainz asks for it, and turns busier clients away                                      | A big library still takes a while: about a minute and a half for 400 albums                              |
+| Apple Music's covers when MusicBrainz has none                    | Apple has artwork for a lot that MusicBrainz lacks, with no key, and allows CORS            | A search every 3 seconds, and terms written for apps that send people to Apple's store                   |
+| Deploy on release, not on merge                                   | The site is always a released version                                                       | Merged changes wait for the next release                                                                 |
+| New versions offered, not forced                                  | Reloading by itself could throw away a half-filled form                                     | The old version runs until you reload                                                                    |
+| The Cover Art Archive's and Apple Music's covers loaded with CORS | The service worker sees real answers, so it keeps only covers, at their real size           | A cover site that stopped allowing CORS would need taking off the list in `CoverImage`                   |
+| Only the rows near the screen, above 100 albums                   | 2,000 albums took more than 2 seconds to show, and any change drew every card again         | Find-in-page and screen readers only reach the albums near the screen, and two paths to test             |
+| Discogs prices with each person's own token                       | Discogs needs a token for every request, and an app's own secret can't be kept in a browser | Prices on Discogs need an account and a token, which can reach the whole account                         |
+| Discogs' count and lowest price for every version of an album     | A master release has them, in one request, where each version would need its own            | The cheapest copy may be on another format than the album's, so the button opens only the album's format |
+| Prices kept for an hour                                           | Prices change, and Discogs asks that its data isn't shown more than six hours later         | Opening an album again after an hour asks again                                                          |
 
 ## Known limitations
 
@@ -1362,5 +1449,12 @@ default, and listen for `storage` events if open tabs should follow.
   the app has been closed.
 - **The main bundle** is about 1 MB of JavaScript, about 320 kB compressed, and
   Vite warns that it's over 500 kB on every build.
+- **Prices are a guide.** Discogs' count and lowest price are for every
+  version of an album, on any format, before shipping. The iTunes Store's are
+  from the store for the device's language and region, which may not be where
+  you live.
+- **Discogs doesn't document the currency of a master release's lowest
+  price.** The app asks for it in the account's currency, as Discogs documents
+  for releases, and shows it in that.
 - **jsdom** can't test the layout, the camera, the service worker or reading
   real music files, so those are checked by hand.

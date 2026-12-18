@@ -3,12 +3,27 @@ import { useCallback, useEffect, useState } from "react";
 import { isRecord } from "../albums/albumFiles";
 import { FORMAT_OPTIONS } from "../albums/albumFormats";
 import { isGrouping, isSortOrder } from "../albums/albumList";
-import { AlbumFormat, Settings } from "../types";
+import { AlbumFormat, DiscogsAccount, Settings } from "../types";
 
 const STORAGE_KEY = "album-tracker:settings";
 
 const isFormat = (value: unknown): value is AlbumFormat =>
   FORMAT_OPTIONS.some((option) => option.value === value);
+
+/** The Discogs account saved, or undefined if it can't be read. */
+function toDiscogsAccount(value: unknown): DiscogsAccount | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const { token, username, currency } = value;
+  return typeof token === "string" &&
+    token !== "" &&
+    typeof username === "string" &&
+    typeof currency === "string" &&
+    /^[A-Z]{3}$/.test(currency)
+    ? { token, username, currency }
+    : undefined;
+}
 
 /** The saved settings, with the default for any that are missing or unreadable. */
 function readSettings(): Settings {
@@ -27,6 +42,10 @@ function readSettings(): Settings {
   };
   if (isFormat(saved.defaultFormat)) {
     settings.defaultFormat = saved.defaultFormat;
+  }
+  const discogs = toDiscogsAccount(saved.discogs);
+  if (discogs) {
+    settings.discogs = discogs;
   }
   return settings;
 }

@@ -1,15 +1,23 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import App from "../../App";
+import { connectDiscogs, DiscogsError } from "../../api/discogs";
 import { NoMotion } from "../../test/NoMotion";
-import { Album } from "../../types";
+import { Album, Settings } from "../../types";
+
+vi.mock("../../api/discogs", async (importOriginal) => ({
+  ...(await importOriginal()),
+  connectDiscogs: vi.fn(),
+}));
 
 const ALBUMS_KEY = "album-tracker:albums";
 const SETTINGS_KEY = "album-tracker:settings";
 const saved = (): Album[] =>
   JSON.parse(localStorage.getItem(ALBUMS_KEY) ?? "[]");
+const savedSettings = (): Partial<Settings> =>
+  JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
 
 const KIND_OF_BLUE: Album = {
   id: "1",
@@ -182,5 +190,59 @@ describe("settings", () => {
     expect(shownTitles()).toEqual(["In Rainbows", "Kind of Blue"]);
     expect(sectionHeadings()).toEqual([]);
     expect(formatIn(await openAddForm(user))).toBe("Choose a format");
+  });
+});
+
+describe("the Discogs account", () => {
+  const ACCOUNT = { token: "secret", username: "digger", currency: "EUR" };
+
+  it("connects, to show prices from, and disconnects", async () => {
+    vi.mocked(connectDiscogs).mockReset().mockResolvedValue(ACCOUNT);
+    const { user } = renderApp();
+    const dialog = await openSettings(user);
+
+    await user.type(within(dialog).getByLabelText("Discogs token"), " secret ");
+    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+
+    expect(await within(dialog).findByText(/^Connected as/)).toHaveTextContent(
+      "Connected as digger, with prices in EUR.",
+    );
+    expect(connectDiscogs).toHaveBeenCalledWith("secret");
+    expect(savedSettings().discogs).toEqual(ACCOUNT);
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Disconnect" }),
+    );
+
+    expect(within(dialog).getByLabelText("Discogs token")).toHaveValue("");
+    expect(savedSettings().discogs).toBeUndefined();
+  });
+
+  it("says when Discogs doesn't accept the token", async () => {
+    vi.mocked(connectDiscogs)
+      .mockReset()
+      .mockRejectedValue(new DiscogsError("unauthorized", "No"));
+    const { user } = renderApp();
+    const dialog = await openSettings(user);
+
+    await user.type(within(dialog).getByLabelText("Discogs token"), "secret");
+    await user.click(within(dialog).getByRole("button", { name: "Connect" }));
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Discogs didn't accept that token. Check you copied all of it.",
+    );
+    expect(savedSettings().discogs).toBeUndefined();
+  });
+
+  it("forgets an account it can't read", async () => {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ discogs: { ...ACCOUNT, currency: "euros" } }),
+    );
+    const { user } = renderApp();
+    const dialog = await openSettings(user);
+
+    expect(within(dialog).getByLabelText("Discogs token")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Connected as/)).toBeNull();
   });
 });

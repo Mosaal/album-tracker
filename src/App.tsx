@@ -499,12 +499,14 @@ export default function App() {
       <AlbumDetailsDialog
         open={isAlbumPageOpen}
         album={shownAlbum}
+        discogs={settings.discogs}
         onEdit={(album) => {
           setIsAlbumPageOpen(false);
           openEditForm(album);
         }}
         onStatusChange={changeStatus}
         onPickAnother={isPicked ? pickAlbum : undefined}
+        onOpenSettings={() => setIsSettingsOpen(true)}
         onClose={() => setIsAlbumPageOpen(false)}
       />
       <CollectionStatsDialog

@@ -126,6 +126,9 @@ export const isSameAlbum = (
     comparable(withoutEdition(other.title)) &&
   comparable(album.artist) === comparable(other.artist);
 
+/** What a search result needs, to tell whether it's an album. */
+type AlbumResult = Pick<CoverResult, "title" | "artist" | "year" | "types">;
+
 /**
  * How likely a result is to be the album, from what it is: a title the album
  * shares with its single, or with a live recording, is the album's. Plain
@@ -133,7 +136,7 @@ export const isSameAlbum = (
  * compilation, then singles and the rest. Results whose kind is unknown all
  * come last.
  */
-function kindRank({ types }: CoverResult) {
+function kindRank({ types }: AlbumResult) {
   const [primary, ...secondary] = types ?? [];
   if (primary !== "Album" && primary !== "EP") {
     return 3;
@@ -151,10 +154,13 @@ function kindRank({ types }: CoverResult) {
  * album's, as searches can rank reissues and other albums higher, and the
  * same albums differently.
  */
-export function matchCovers(album: CoverQuery, results: CoverResult[]) {
+export function matchAlbums<T extends AlbumResult>(
+  album: CoverQuery,
+  results: T[],
+): T[] {
   const title = comparable(withoutEdition(album.title));
   const artist = comparable(album.artist);
-  const distance = (result: CoverResult) =>
+  const distance = (result: T) =>
     album.year === undefined || result.year === undefined
       ? Number.MAX_SAFE_INTEGER
       : Math.abs(Number(result.year) - album.year);
@@ -229,7 +235,7 @@ export async function findCover(album: CoverQuery, signal?: AbortSignal) {
     album.artist,
     signal,
   );
-  return firstCover(matchCovers(album, results), signal);
+  return firstCover(matchAlbums(album, results), signal);
 }
 
 /** The most albums that one search looks up. */
@@ -298,7 +304,7 @@ export async function findCovers(
   const unsure: number[] = [];
   const covers = await Promise.all(
     albums.map(async (album, index) => {
-      const matches = clauses[index] ? matchCovers(album, results) : [];
+      const matches = clauses[index] ? matchAlbums(album, results) : [];
       const cover =
         matches.length > 0 ? await firstCover(matches, signal) : undefined;
       if (matches.length === 0 || (!cover && !isComplete)) {

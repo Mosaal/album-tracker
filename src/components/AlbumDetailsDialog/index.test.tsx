@@ -76,7 +76,8 @@ describe("the album page", () => {
       await within(dialog).findByText("Everything in Its Right Place"),
     ).toBeVisible();
     expect(within(dialog).getByText("4:11")).toBeVisible();
-    // How long it all is.
+    // How many tracks, and how long they are.
+    expect(within(dialog).getByText("2 tracks")).toBeVisible();
     expect(within(dialog).getByText("8:56")).toBeVisible();
     expect(
       within(dialog).getByText(

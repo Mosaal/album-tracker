@@ -22,8 +22,11 @@ through a GitHub repository of your own.
   without one, in the background. You're warned before adding an album that's
   already in your collection.
 - **Each album's page:** tap a cover to see the album bigger, with its notes,
-  its tracks and how long they are, from MusicBrainz, and buttons to listen
-  to it on Spotify, Apple Music or YouTube Music.
+  buttons to listen to it on Spotify, Apple Music or YouTube Music, its
+  tracks and how long they are, from MusicBrainz, and where to buy it: what
+  it costs to download from the iTunes Store, how many copies are for sale on
+  Discogs and from how much, if you connect your Discogs account, and a search
+  on Bandcamp. Albums on your wishlist open on where to buy them.
 - **Adding by barcode:** scan the barcode on a CD or record with your phone's
   camera, or type the number under it, and MusicBrainz fills in the title,
   artist, year, format and cover.
@@ -59,8 +62,9 @@ through a GitHub repository of your own.
 - **It runs in your browser.** Album Tracker is a static web app (React,
   TypeScript, Vite and Ant Design) hosted on GitHub Pages. It has no backend of
   its own: your device does the work, and only contacts MusicBrainz and Apple
-  Music to find covers, MusicBrainz to look up barcodes and albums' tracks
-  and, if you turn on sync, GitHub.
+  Music to find covers, MusicBrainz to look up barcodes and albums' tracks,
+  the iTunes Store and, if you connect it, Discogs for prices, and, if you
+  turn on sync, GitHub.
 - **Your collection is stored on your device,** in the browser's storage, so it
   opens instantly and works offline. Open tabs stay in step with each other.
 - **The app is stored too.** Once you've opened it, a service worker keeps the
@@ -74,6 +78,16 @@ through a GitHub repository of your own.
   asks, and on Apple Music when MusicBrainz has none, every 3 seconds as
   Apple asks. It only keeps a cover when the title and artist match, as a
   wrong cover is worse than none.
+- **Prices are looked up when you open Buy** on an album's page, straight
+  from your browser, and kept for an hour. The iTunes Store's are for your
+  device's region. Discogs only answers apps with a token, so to see its
+  prices you connect your own Discogs account in Settings, with a personal
+  access token from your
+  [Discogs developer settings](https://www.discogs.com/settings/developers).
+  The token is saved on your device only, and can reach your whole Discogs
+  account, so only connect devices you trust. This application uses
+  Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs.
+  ‘Discogs’ is a trademark of Zink Media, LLC.
 - **Barcodes are read on your device.** The camera only runs while the scanner
   is open, and what it sees never leaves your device: the barcode is read in
   the browser, with your browser's own barcode reader where it has one, or
@@ -102,6 +116,8 @@ through a GitHub repository of your own.
   back it up or sync it. Clearing the browser's data deletes it, and Safari can
   clear it if you don't open the site for a while, unless it's on your Home
   Screen. Use ⋯ → **Export as JSON** now and then, or turn on sync.
+- **To see prices on Discogs:** a free Discogs account, and a token from its
+  developer settings.
 - **To sync across devices:** a free GitHub account. The app helps you create a
   private repository and a token that can only reach it. See
   [Sync across devices](#sync-across-devices).
@@ -199,7 +215,7 @@ npm run dev
 | Folder             | What's in it                                                            |
 | ------------------ | ----------------------------------------------------------------------- |
 | `src/albums`       | Albums, and how they are checked, compared, sorted, filtered and stored |
-| `src/api`          | MusicBrainz, the Cover Art Archive and GitHub                           |
+| `src/api`          | MusicBrainz, the Cover Art Archive, Apple Music, Discogs and GitHub     |
 | `src/barcodes`     | Reading barcodes with the camera                                        |
 | `src/components`   | The interface, a folder for each component                              |
 | `src/hooks`        | React hooks the components share                                        |
