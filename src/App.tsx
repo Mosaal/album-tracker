@@ -31,6 +31,7 @@ import {
   SyncSettingsDialog,
   SyncSetupDialog,
   SyncStatusButton,
+  UpdatePrompt,
 } from "./components";
 import { describeCoverSearch, LOOKUP_EVERY_MS } from "./covers/coverFinder";
 import { useAlbums, useCoverFinder, useGitHubSync, useSettings } from "./hooks";
@@ -469,6 +470,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      <UpdatePrompt />
       {modalContextHolder}
       {messageContextHolder}
     </Layout>

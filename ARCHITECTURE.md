@@ -227,6 +227,7 @@ are parts of those.
 | `SyncSettingsDialog` | The sync status, Sync now, the setup code, the token and Disconnect                                                                                                                         |
 | `SyncStatusButton`   | The sync icon in the header                                                                                                                                                                 |
 | `CoverFinderStatus`  | How finding covers is going, as a ring in the header, with **Stop**                                                                                                                         |
+| `UpdatePrompt`       | Registers the service worker, and offers each new version as soon as it's ready. `watchForUpdates.ts` beside it does the watching                                                           |
 | `ThemeMenu`          | The theme button in the header, with Light, Dark and System to pick from                                                                                                                    |
 | `ExternalLink`       | A link that opens in a new tab                                                                                                                                                              |
 | `formRules.ts`       | Form checks the sync dialogs share                                                                                                                                                          |
@@ -990,14 +991,22 @@ manifest, both configured in `vite.config.ts`. It's off in development.
   250 px thumbnails, in the cover picker and the music folder list, are left
   out: they're only shown while choosing, and a thumbnail that failed during an
   outage would stay broken.
-- **Updates.** `registerSW.js` registers the service worker once the page has
-  loaded (`injectRegister: "script-defer"`), so it doesn't hold up the first
-  paint. On a later visit, the browser finds a new version, and downloads its
-  files in the background. It then waits until no tab or window has the old
-  version open, and takes over the next time the app opens. Reloading isn't
-  enough while it stays open. `registerType: "autoUpdate"` doesn't change that:
-  vite-plugin-pwa only makes a new version take over at once when
-  `injectRegister` is `"auto"`.
+- **Updates.** `UpdatePrompt` registers the service worker once the page has
+  loaded, so it doesn't hold up the first paint, with `watchForUpdates.ts`
+  beside it. When the browser finds a new version, it downloads its files in
+  the background, and the new version waits: by itself, it only takes over once
+  no tab or window has the old one open, which a phone can put off for days. So
+  as soon as it's ready, a notification offers it. **Reload** sends it
+  Workbox's `SKIP_WAITING` message, which has it take over, then reloads the
+  page; if another tab has already done that, it just reloads. **Later** leaves
+  it waiting. After the reload, a message says which version is running. The
+  browser only looks for a new version as a page loads, and a Home Screen app
+  comes back without loading, so `watchForUpdates` also looks whenever the app
+  comes back into view. The config has `registerType: "prompt"` and
+  `injectRegister: false`, as the app registers the service worker itself.
+  Don't switch to `"autoUpdate"` without `injectRegister`: vite-plugin-pwa then
+  has each new version take over at once, under a page that might be half way
+  through something.
 - **The first paint.** An inline script in `index.html` picks the theme the
   same way `useThemeMode` does, and sets `data-theme` on `<html>`. Inline CSS
   then paints the background and a copy of the header in that theme, so the
@@ -1196,6 +1205,7 @@ default, and listen for `storage` events if open tabs should follow.
 | Missing covers only when the title and artist match         | A wrong cover is worse than none                                                        | Albums named differently from MusicBrainz get none, and need **Find covers** by hand           |
 | One cover lookup a second                                   | MusicBrainz asks for it, and turns busier clients away                                  | A big library takes a while: about 7 minutes for 400 albums                                    |
 | Deploy on release, not on merge                             | The site is always a released version                                                   | Merged changes wait for the next release                                                       |
+| New versions offered, not forced                            | Reloading by itself could throw away a half-filled form                                 | The old version runs until you reload                                                          |
 | Only the rows near the screen, above 100 albums             | 2,000 albums took more than 2 seconds to show, and any change drew every card again     | Find-in-page and screen readers only reach the albums near the screen, and two paths to test   |
 
 ## Known limitations
@@ -1224,7 +1234,9 @@ default, and listen for `storage` events if open tabs should follow.
   timers in background tabs, so it slows down there too. If the app closes,
   **Find missing covers…** picks up where it stopped, looking up again the
   albums it couldn't find covers for.
-- **Updates wait** until every tab and window of the app has been closed.
+- **A tab doesn't update by itself.** A new version is offered as soon as it's
+  ready, but only takes over once you reload, or once every tab and window of
+  the app has been closed.
 - **The main bundle** is about 1 MB of JavaScript, about 320 kB compressed, and
   Vite warns that it's over 500 kB on every build.
 - **jsdom** can't test the layout, the camera, the service worker or reading

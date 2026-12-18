@@ -53,7 +53,7 @@ through a GitHub repository of your own.
   opens instantly and works offline. Open tabs stay in step with each other.
 - **The app is stored too.** Once you've opened it, a service worker keeps the
   app and the covers you've seen on your device. New versions download in the
-  background and are used the next time you open it.
+  background, and the app offers to reload into one as soon as it's ready.
 - **Covers come from MusicBrainz.** Searching for a cover looks up matching
   albums on MusicBrainz and shows their covers from the
   [Cover Art Archive](https://coverartarchive.org/), straight from your
