@@ -47,15 +47,16 @@ export default defineConfig(({ mode }) => ({
         runtimeCaching: [
           {
             // Covers are cached as they're shown, so they stay visible
-            // offline. CoverImage fetches the Cover Art Archive's with CORS,
-            // so only real covers are kept, at their real size, and there's
-            // room for a big collection's. The cover picker's thumbnails are
-            // left out: they're only shown while choosing.
+            // offline. CoverImage fetches the Cover Art Archive's and Apple
+            // Music's with CORS, so only real covers are kept, at their real
+            // size, and there's room for a big collection's. The cover
+            // picker's thumbnails, from either, are left out: they're only
+            // shown while choosing.
             urlPattern: ({ request, sameOrigin, url }) =>
               request.destination === "image" &&
               !sameOrigin &&
               request.mode === "cors" &&
-              !url.pathname.endsWith("/front-250"),
+              !/\/(front-250|250x250bb\.\w+)$/.test(url.pathname),
             handler: "CacheFirst",
             options: {
               cacheName: "covers",

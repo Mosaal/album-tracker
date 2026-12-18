@@ -13,6 +13,8 @@ export interface CoverResult {
   year?: string;
   /** What it is, like "Album" or "Single", then anything else, like "Live". */
   types?: string[];
+  /** Where the cover comes from. */
+  source: "coverArtArchive" | "appleMusic";
   thumbnailUrl: string;
   imageUrl: string;
 }
@@ -46,6 +48,7 @@ const toCoverResults = (data: ReleaseGroupSearchResponse): CoverResult[] =>
     artist: creditedArtist(group["artist-credit"]),
     year: group["first-release-date"]?.slice(0, 4) || undefined,
     types: [group["primary-type"] ?? "", ...(group["secondary-types"] ?? [])],
+    source: "coverArtArchive",
     thumbnailUrl: `${COVER_ART_URL}/${group.id}/front-250`,
     imageUrl: `${COVER_ART_URL}/${group.id}/front-500`,
   }));
@@ -102,7 +105,7 @@ export function withoutEdition(title: string) {
 }
 
 /** As compared: without accents, case, punctuation or a leading "The". */
-const comparable = (text: string) =>
+export const comparable = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -113,6 +116,12 @@ const comparable = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
     .replace(/^the /, "");
+
+/** Whether these are the same album, whatever the edition. */
+export const isSameAlbum = (album: CoverResult, other: CoverResult) =>
+  comparable(withoutEdition(album.title)) ===
+    comparable(withoutEdition(other.title)) &&
+  comparable(album.artist) === comparable(other.artist);
 
 /**
  * How likely a result is to be the album, from what it is: a title the album

@@ -11,6 +11,9 @@ vi.mock("../../api/coverArt", async (importOriginal) => ({
   ...(await importOriginal()),
   findCovers: vi.fn(),
 }));
+vi.mock("../../api/appleMusic", () => ({
+  findAppleMusicCover: vi.fn(async () => undefined),
+}));
 
 const STORAGE_KEY = "album-tracker:albums";
 const saved = (): Album[] =>
