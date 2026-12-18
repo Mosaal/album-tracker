@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.14.0](https://github.com/Mosaal/album-tracker/compare/v0.13.0...v0.14.0) (2026-12-18)
+
+
+### Features
+
+* collection stats, a random pick and a shareable wishlist ([#75](https://github.com/Mosaal/album-tracker/issues/75)) ([f766497](https://github.com/Mosaal/album-tracker/commit/f7664971539878120ec418b1812da9295e19e8e5))
+* find covers on Apple Music when MusicBrainz has none ([#72](https://github.com/Mosaal/album-tracker/issues/72)) ([696db8e](https://github.com/Mosaal/album-tracker/commit/696db8eab9206d53fd680f9ab528b9394f9e5d7f))
+* keep far more covers offline ([#70](https://github.com/Mosaal/album-tracker/issues/70)) ([cfaf374](https://github.com/Mosaal/album-tracker/commit/cfaf37470525df03f4f4006cc840d6197ff53148))
+* offer new versions as soon as they're ready ([#69](https://github.com/Mosaal/album-tracker/issues/69)) ([9ec9b15](https://github.com/Mosaal/album-tracker/commit/9ec9b153366fafba31606d842f8c6ba5507890b4))
+* open an album to see its tracks and where to listen ([#73](https://github.com/Mosaal/album-tracker/issues/73)) ([0857ef1](https://github.com/Mosaal/album-tracker/commit/0857ef1d04f0b006b73ad6410c142894061cb202))
+* scan a barcode to check whether you have an album ([#74](https://github.com/Mosaal/album-tracker/issues/74)) ([f6b86a5](https://github.com/Mosaal/album-tracker/commit/f6b86a578d3fdd781ca82ef2acd2797134c6e7a5))
+
+
+### Performance Improvements
+
+* look up missing covers ten at a time ([#71](https://github.com/Mosaal/album-tracker/issues/71)) ([1770fbd](https://github.com/Mosaal/album-tracker/commit/1770fbd7288aec4552c609756fb94c7f6eadb004))
+
 ## [0.13.0](https://github.com/Mosaal/album-tracker/compare/v0.12.0...v0.13.0) (2026-11-23)
 
 
