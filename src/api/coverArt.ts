@@ -11,14 +11,20 @@ export interface CoverResult {
   title: string;
   artist: string;
   year?: string;
+  /** What it is, like "Album" or "Single", then anything else, like "Live". */
+  types?: string[];
   thumbnailUrl: string;
   imageUrl: string;
 }
 
 interface ReleaseGroupSearchResponse {
+  /** How many release groups match, of which only the first come back. */
+  count?: number;
   "release-groups": {
     id: string;
     title: string;
+    "primary-type"?: string;
+    "secondary-types"?: string[];
     "first-release-date"?: string;
     "artist-credit"?: ArtistCredit;
   }[];
@@ -32,6 +38,17 @@ function toSearchTerms(text: string) {
     .toLowerCase()
     .replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, "\\$&");
 }
+
+const toCoverResults = (data: ReleaseGroupSearchResponse): CoverResult[] =>
+  data["release-groups"].map((group) => ({
+    id: group.id,
+    title: group.title,
+    artist: creditedArtist(group["artist-credit"]),
+    year: group["first-release-date"]?.slice(0, 4) || undefined,
+    types: [group["primary-type"] ?? "", ...(group["secondary-types"] ?? [])],
+    thumbnailUrl: `${COVER_ART_URL}/${group.id}/front-250`,
+    imageUrl: `${COVER_ART_URL}/${group.id}/front-500`,
+  }));
 
 /**
  * Finds albums on MusicBrainz and returns their Cover Art Archive images.
@@ -52,15 +69,7 @@ export async function searchCovers(
     { query: query.join(" AND "), limit: "8" },
     signal,
   );
-
-  return data["release-groups"].map((group) => ({
-    id: group.id,
-    title: group.title,
-    artist: creditedArtist(group["artist-credit"]),
-    year: group["first-release-date"]?.slice(0, 4) || undefined,
-    thumbnailUrl: `${COVER_ART_URL}/${group.id}/front-250`,
-    imageUrl: `${COVER_ART_URL}/${group.id}/front-500`,
-  }));
+  return toCoverResults(data);
 }
 
 /** What an album's cover is looked up by. */
@@ -106,9 +115,29 @@ const comparable = (text: string) =>
     .replace(/^the /, "");
 
 /**
+ * How likely a result is to be the album, from what it is: a title the album
+ * shares with its single, or with a live recording, is the album's. Plain
+ * albums come first, then EPs, then either that's something more, like a
+ * compilation, then singles and the rest. Results whose kind is unknown all
+ * come last.
+ */
+function kindRank({ types }: CoverResult) {
+  const [primary, ...secondary] = types ?? [];
+  if (primary !== "Album" && primary !== "EP") {
+    return 3;
+  }
+  if (secondary.length > 0) {
+    return 2;
+  }
+  return primary === "Album" ? 0 : 1;
+}
+
+/**
  * The search results that are this album: the same title, whatever the
- * edition, and the same artist. Those from the year closest to the album's
- * come first, as searches can rank reissues and other albums higher.
+ * edition, and the same artist. Albums come before singles and live
+ * recordings of the same name, then those from the year closest to the
+ * album's, as searches can rank reissues and other albums higher, and the
+ * same albums differently.
  */
 export function matchCovers(album: CoverQuery, results: CoverResult[]) {
   const title = comparable(withoutEdition(album.title));
@@ -123,7 +152,7 @@ export function matchCovers(album: CoverQuery, results: CoverResult[]) {
         comparable(withoutEdition(result.title)) === title &&
         comparable(result.artist) === artist,
     )
-    .sort((a, b) => distance(a) - distance(b));
+    .sort((a, b) => kindRank(a) - kindRank(b) || distance(a) - distance(b));
 }
 
 /**
@@ -163,6 +192,19 @@ async function hasCover(imageUrl: string, signal?: AbortSignal) {
 }
 
 /**
+ * The first of these that the Cover Art Archive has a cover for, checking up
+ * to a few of them.
+ */
+async function firstCover(results: CoverResult[], signal?: AbortSignal) {
+  for (const result of results.slice(0, COVERS_TO_CHECK)) {
+    if (await hasCover(result.imageUrl, signal)) {
+      return result.imageUrl;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Looks up an album's cover: searches MusicBrainz by its title and artist, and
  * takes the cover of the first result that's the same album, from the year
  * closest to its own, that the Cover Art Archive has a cover for. Returns
@@ -175,10 +217,83 @@ export async function findCover(album: CoverQuery, signal?: AbortSignal) {
     album.artist,
     signal,
   );
-  for (const result of matchCovers(album, results).slice(0, COVERS_TO_CHECK)) {
-    if (await hasCover(result.imageUrl, signal)) {
-      return result.imageUrl;
-    }
+  return firstCover(matchCovers(album, results), signal);
+}
+
+/** The most albums that one search looks up. */
+export const ALBUMS_PER_SEARCH = 10;
+// The most results MusicBrainz gives for a search.
+const MOST_RESULTS = 100;
+// Enough of a title's words to tell albums apart, which keeps a search of ten
+// long titles well inside what a URL can hold.
+const MOST_WORDS = 12;
+
+/**
+ * The search for one album among others. It needs every word of the title,
+ * so that each album only finds a few results and they all come back.
+ * Undefined for a title with no words to search by.
+ */
+function albumClause({ title, artist }: CoverQuery) {
+  const words = withoutEdition(title)
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word))
+    .slice(0, MOST_WORDS);
+  if (words.length === 0) {
+    return undefined;
   }
-  return undefined;
+  const clause = `releasegroup:(${words.map((word) => `+${toSearchTerms(word)}`).join(" ")})`;
+  return artist.trim()
+    ? `(${clause} AND artist:(${toSearchTerms(artist)}))`
+    : `(${clause})`;
+}
+
+/** What a search for several albums found. */
+export interface CoverBatch {
+  /** Each album's cover, in the order asked, or undefined where none was found. */
+  covers: (string | undefined)[];
+  /**
+   * The albums the search can't vouch for, by their place in the order asked,
+   * to look up by themselves with `findCover`.
+   */
+  unsure: number[];
+}
+
+/**
+ * Looks up several albums' covers, up to `ALBUMS_PER_SEARCH`, with one
+ * MusicBrainz search, then checks the archive for each one's matches, as
+ * `findCover` does. Needing every word of the title, the search misses an
+ * album named a little differently, like "&" for "and", which `findCover`'s
+ * finds. So albums it didn't find are unsure, and so are those without a
+ * cover when there were too many results to all come back. Throws a
+ * MusicBrainzError when offline or when MusicBrainz or the archive fail.
+ */
+export async function findCovers(
+  albums: CoverQuery[],
+  signal?: AbortSignal,
+): Promise<CoverBatch> {
+  const clauses = albums.map(albumClause);
+  const query = clauses.filter(Boolean).join(" OR ");
+  const data = query
+    ? await getFromMusicBrainz<ReleaseGroupSearchResponse>(
+        "release-group/",
+        { query, limit: String(MOST_RESULTS) },
+        signal,
+      )
+    : undefined;
+  const results = data ? toCoverResults(data) : [];
+  const isComplete = (data?.count ?? 0) <= results.length;
+
+  const unsure: number[] = [];
+  const covers = await Promise.all(
+    albums.map(async (album, index) => {
+      const matches = clauses[index] ? matchCovers(album, results) : [];
+      const cover =
+        matches.length > 0 ? await firstCover(matches, signal) : undefined;
+      if (matches.length === 0 || (!cover && !isComplete)) {
+        unsure.push(index);
+      }
+      return cover;
+    }),
+  );
+  return { covers, unsure: unsure.sort((a, b) => a - b) };
 }

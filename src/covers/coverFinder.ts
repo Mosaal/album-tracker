@@ -1,13 +1,22 @@
 import { albumCount } from "../albums/albumFiles";
 import { CollectionStore } from "../albums/albumStore";
 import { nextTimestamp } from "../albums/timestamps";
-import { CoverQuery, findCover as findCoverOnline } from "../api/coverArt";
+import {
+  ALBUMS_PER_SEARCH,
+  CoverBatch,
+  CoverQuery,
+  findCover as findCoverOnline,
+  findCovers as findCoversOnline,
+} from "../api/coverArt";
 import { MusicBrainzError } from "../api/musicBrainz";
 import { Album } from "../types";
 import { wait } from "../utils/wait";
 
 // MusicBrainz asks for one request a second at most.
 export const LOOKUP_EVERY_MS = 1100;
+// About as many as are looked up again by themselves, as the search for
+// several couldn't vouch for them: 4 in 100 when measured, so a few spare.
+const LOOKED_UP_AGAIN = 0.1;
 // When MusicBrainz is busy for longer than its own retries cover, it waits
 // this long before trying the album again, then longer, and then gives up.
 const BUSY_WAITS_MS = [30_000, 60_000, 120_000];
@@ -48,6 +57,12 @@ export interface CoverFinder {
 
 interface CoverFinderOptions {
   store: CollectionStore;
+  /** Looks up several albums with one search. */
+  findCovers?: (
+    albums: CoverQuery[],
+    signal: AbortSignal,
+  ) => Promise<CoverBatch>;
+  /** Looks up an album by itself, when looking it up with others was unsure. */
   findCover?: (
     album: CoverQuery,
     signal: AbortSignal,
@@ -55,11 +70,12 @@ interface CoverFinderOptions {
 }
 
 /**
- * Looks up covers for albums without one, in the background, one album at a
- * time, and saves them as it goes.
+ * Looks up covers for albums without one, in the background, several albums
+ * at a time, and saves them as it goes.
  */
 export function createCoverFinder({
   store,
+  findCovers = findCoversOnline,
   findCover = findCoverOnline,
 }: CoverFinderOptions): CoverFinder {
   let state: CoverFinderState = {
@@ -73,8 +89,10 @@ export function createCoverFinder({
   const endListeners = new Set<
     (end: CoverFinderEnd, state: CoverFinderState) => void
   >();
-  // The albums waiting, and every album this run has taken on.
+  // The albums waiting to be looked up with others, those waiting to be
+  // looked up by themselves, and every album this run has taken on.
   let queue: string[] = [];
+  let alone: string[] = [];
   let seen = new Set<string>();
   // Covers found and not saved yet, by album.
   let unsaved = new Map<string, string>();
@@ -119,10 +137,39 @@ export function createCoverFinder({
   const end = (how: CoverFinderEnd) => {
     controller = undefined;
     queue = [];
+    alone = [];
     seen = new Set();
     save();
     setState({ isFinding: false, isWaiting: false });
     endListeners.forEach((listener) => listener(how, state));
+  };
+
+  /**
+   * The next albums to look up, and whether by themselves: those an unsure
+   * search left come first. Albums deleted, or given a cover, meanwhile are
+   * done without one.
+   */
+  const takeNext = () => {
+    const isAlone = alone.length > 0;
+    const waiting = isAlone ? alone : queue;
+    const byId = new Map(store.get().albums.map((album) => [album.id, album]));
+    const albums: Album[] = [];
+    let skipped = 0;
+    while (
+      waiting.length > 0 &&
+      albums.length < (isAlone ? 1 : ALBUMS_PER_SEARCH)
+    ) {
+      const album = byId.get(waiting.shift()!);
+      if (album && !album.coverUrl) {
+        albums.push(album);
+      } else {
+        skipped++;
+      }
+    }
+    if (skipped > 0) {
+      setState({ done: state.done + skipped });
+    }
+    return { albums, isAlone };
   };
 
   const run = async (signal: AbortSignal) => {
@@ -130,49 +177,62 @@ export function createCoverFinder({
     let busy = 0;
     // Stopping ends the run itself, so this one leaves everything alone once
     // it's stopped: a new run may have started by then.
-    while (!signal.aborted && queue.length > 0) {
-      const id = queue.shift()!;
-      const album = store.get().albums.find((album) => album.id === id);
-      if (album && !album.coverUrl) {
-        let coverUrl: string | undefined;
-        try {
-          const delay = lookedUpAt + LOOKUP_EVERY_MS - Date.now();
-          if (delay > 0) {
-            await wait(delay, signal);
-          }
-          lookedUpAt = Date.now();
-          const { title, artist, year } = album;
-          coverUrl = await findCover({ title, artist, year }, signal);
-          busy = 0;
-        } catch (error) {
-          if (signal.aborted) {
-            return;
-          }
-          const reason =
-            error instanceof MusicBrainzError ? error.reason : "unavailable";
-          if (reason === "unavailable" && busy < BUSY_WAITS_MS.length) {
-            setState({ isWaiting: true });
-            try {
-              await wait(BUSY_WAITS_MS[busy++], signal);
-            } catch {
-              return;
-            }
-            setState({ isWaiting: false });
-            queue.unshift(id);
-            continue;
-          }
-          end(reason);
-          return;
+    while (!signal.aborted && (queue.length > 0 || alone.length > 0)) {
+      const { albums, isAlone } = takeNext();
+      if (albums.length === 0) {
+        continue;
+      }
+      let batch: CoverBatch;
+      try {
+        const delay = lookedUpAt + LOOKUP_EVERY_MS - Date.now();
+        if (delay > 0) {
+          await wait(delay, signal);
         }
+        lookedUpAt = Date.now();
+        const queries = albums.map(({ title, artist, year }) => ({
+          title,
+          artist,
+          year,
+        }));
+        batch = isAlone
+          ? { covers: [await findCover(queries[0], signal)], unsure: [] }
+          : await findCovers(queries, signal);
+        busy = 0;
+      } catch (error) {
         if (signal.aborted) {
           return;
         }
-        if (coverUrl) {
-          unsaved.set(id, coverUrl);
-          setState({ found: state.found + 1 });
+        const reason =
+          error instanceof MusicBrainzError ? error.reason : "unavailable";
+        if (reason === "unavailable" && busy < BUSY_WAITS_MS.length) {
+          setState({ isWaiting: true });
+          try {
+            await wait(BUSY_WAITS_MS[busy++], signal);
+          } catch {
+            return;
+          }
+          setState({ isWaiting: false });
+          (isAlone ? alone : queue).unshift(...albums.map(({ id }) => id));
+          continue;
         }
+        end(reason);
+        return;
       }
-      setState({ done: state.done + 1 });
+      if (signal.aborted) {
+        return;
+      }
+      let found = 0;
+      batch.covers.forEach((coverUrl, index) => {
+        if (coverUrl) {
+          unsaved.set(albums[index].id, coverUrl);
+          found++;
+        }
+      });
+      alone.push(...batch.unsure.map((index) => albums[index].id));
+      setState({
+        found: state.found + found,
+        done: state.done + albums.length - batch.unsure.length,
+      });
       if (
         unsaved.size >= SAVE_AT ||
         (unsaved.size > 0 && Date.now() - savedAt >= SAVE_AFTER_MS)
@@ -225,6 +285,11 @@ export function createCoverFinder({
     },
   };
 }
+
+/** About how long finding covers for this many albums takes, in milliseconds. */
+export const estimateCoverSearch = (count: number) =>
+  (Math.ceil(count / ALBUMS_PER_SEARCH) + Math.ceil(count * LOOKED_UP_AGAIN)) *
+  LOOKUP_EVERY_MS;
 
 /** Says how a run of the cover finder ended. */
 export function describeCoverSearch(

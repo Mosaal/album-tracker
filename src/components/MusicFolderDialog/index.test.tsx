@@ -10,7 +10,7 @@ import type { ICommonTagsResult } from "music-metadata";
 import { describe, expect, it, vi } from "vitest";
 
 import App from "../../App";
-import { findCover } from "../../api/coverArt";
+import { findCovers } from "../../api/coverArt";
 import { COVER_ART_URL } from "../../api/musicBrainz";
 import { NoMotion } from "../../test/NoMotion";
 import { Album } from "../../types";
@@ -20,7 +20,10 @@ vi.mock("music-metadata", () => ({ parseBlob }));
 // Covers for albums without one are looked up after importing.
 vi.mock("../../api/coverArt", async (importOriginal) => ({
   ...(await importOriginal()),
-  findCover: vi.fn(async () => undefined),
+  findCovers: vi.fn(async (albums: unknown[]) => ({
+    covers: albums.map(() => undefined),
+    unsure: [],
+  })),
 }));
 
 const STORAGE_KEY = "album-tracker:albums";
@@ -197,8 +200,8 @@ describe("importing a music folder", () => {
     ]);
     // Kind of Blue, still without a cover, has one looked up.
     await waitFor(() =>
-      expect(findCover).toHaveBeenCalledExactlyOnceWith(
-        { title: "Kind of Blue", artist: "Miles Davis", year: undefined },
+      expect(findCovers).toHaveBeenCalledExactlyOnceWith(
+        [{ title: "Kind of Blue", artist: "Miles Davis", year: undefined }],
         expect.any(AbortSignal),
       ),
     );

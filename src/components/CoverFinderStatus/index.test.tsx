@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import App from "../../App";
-import { CoverQuery, findCover } from "../../api/coverArt";
+import { CoverQuery, findCovers } from "../../api/coverArt";
 import { NoMotion } from "../../test/NoMotion";
 import { Album } from "../../types";
 
 vi.mock("../../api/coverArt", async (importOriginal) => ({
   ...(await importOriginal()),
-  findCover: vi.fn(),
+  findCovers: vi.fn(),
 }));
 
 const STORAGE_KEY = "album-tracker:albums";
@@ -43,26 +43,29 @@ async function findMissingCovers() {
 
 describe("finding missing covers", () => {
   it("looks up the albums without a cover, after asking, and saves those found", async () => {
-    vi.mocked(findCover).mockImplementation(async ({ title }: CoverQuery) =>
-      title === "Kind of Blue"
-        ? "https://example.com/kind-of-blue.jpg"
-        : undefined,
-    );
+    vi.mocked(findCovers).mockImplementation(async (queries: CoverQuery[]) => {
+      // As long as a search takes, so the ring has time to show.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return {
+        covers: queries.map(({ title }) =>
+          title === "Kind of Blue"
+            ? "https://example.com/kind-of-blue.jpg"
+            : undefined,
+        ),
+        unsure: [],
+      };
+    });
 
     await findMissingCovers();
 
     expect(
       await screen.findByRole("button", { name: /^Finding covers/ }),
     ).toBeVisible();
-    // The second waits about a second, as MusicBrainz asks.
     expect(
-      await screen.findByText(
-        "Found covers for 1 of 2 albums.",
-        {},
-        { timeout: 3000 },
-      ),
+      await screen.findByText("Found covers for 1 of 2 albums."),
     ).toBeVisible();
-    expect(findCover).toHaveBeenCalledTimes(2);
+    // Both with one search.
+    expect(findCovers).toHaveBeenCalledOnce();
     expect(saved().map(({ coverUrl }) => coverUrl)).toEqual([
       "https://example.com/kind-of-blue.jpg",
       "https://example.com/in-rainbows.jpg",
@@ -75,7 +78,7 @@ describe("finding missing covers", () => {
 
   it("stops when asked", async () => {
     // Never finds anything, until it's cancelled.
-    vi.mocked(findCover).mockImplementation(
+    vi.mocked(findCovers).mockImplementation(
       (_, signal) =>
         new Promise((_, reject) =>
           signal?.addEventListener("abort", () => reject(signal.reason)),
