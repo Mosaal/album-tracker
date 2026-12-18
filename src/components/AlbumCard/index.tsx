@@ -13,15 +13,24 @@ import { AlbumStatusSwitch } from "../AlbumStatusSwitch";
 import { CoverImage } from "../CoverImage";
 
 const useCoverStyles = createStyles(({ token }) => ({
-  // A tinted square, which shows while the cover loads or if there's none.
+  // A tinted square, which shows while the cover loads or if there's none,
+  // and opens the album's page.
   frame: {
+    display: "grid",
+    placeItems: "center",
+    width: "100%",
     aspectRatio: "1 / 1",
     overflow: "hidden",
-    alignContent: "center",
-    textAlign: "center",
+    padding: 0,
+    border: 0,
     fontSize: token.fontSizeHeading1,
     color: token.colorTextQuaternary,
     background: token.colorFillTertiary,
+    cursor: "pointer",
+    "&:focus-visible": {
+      outline: `${token.lineWidthFocus}px solid ${token.colorPrimaryBorder}`,
+      outlineOffset: -token.lineWidthFocus,
+    },
   },
   image: {
     display: "block",
@@ -49,14 +58,24 @@ const useCardStyles = createStyles(({ token }) => ({
   lastAction: { borderEndEndRadius: token.borderRadiusLG - token.lineWidth },
 }));
 
-function AlbumCover({ album }: { album: Album }) {
+interface AlbumCoverProps {
+  album: Album;
+  onOpen: (album: Album) => void;
+}
+
+function AlbumCover({ album, onOpen }: AlbumCoverProps) {
   const { styles } = useCoverStyles();
   // Tracks the URL that failed, so editing in a different one tries again.
   const [failedUrl, setFailedUrl] = useState<string>();
   const { coverUrl } = album;
 
   return (
-    <div className={styles.frame}>
+    <button
+      type="button"
+      className={styles.frame}
+      aria-label={`Open ${album.title}`}
+      onClick={() => onOpen(album)}
+    >
       {coverUrl && coverUrl !== failedUrl ? (
         <CoverImage
           key={coverUrl}
@@ -68,7 +87,7 @@ function AlbumCover({ album }: { album: Album }) {
       ) : (
         <PictureOutlined />
       )}
-    </div>
+    </button>
   );
 }
 
@@ -76,6 +95,8 @@ interface AlbumCardProps {
   album: Album;
   /** In the compact grid, where the details get less room around them. */
   compact?: boolean;
+  /** Shows the album's page, when its cover is clicked. */
+  onOpen: (album: Album) => void;
   onEdit: (album: Album) => void;
   onDelete: (album: Album) => void;
   onStatusChange: (album: Album, status: Album["status"]) => void;
@@ -92,6 +113,7 @@ interface AlbumCardProps {
 export const AlbumCard = memo(function AlbumCard({
   album,
   compact,
+  onOpen,
   onEdit,
   onDelete,
   onStatusChange,
@@ -106,7 +128,7 @@ export const AlbumCard = memo(function AlbumCard({
 
   return (
     <Card
-      cover={<AlbumCover album={album} />}
+      cover={<AlbumCover album={album} onOpen={onOpen} />}
       // antd's small size halves the padding around the details, and changes
       // nothing else on a card without a header.
       size={compact ? "small" : undefined}
