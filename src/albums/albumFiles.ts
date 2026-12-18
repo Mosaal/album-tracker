@@ -1,5 +1,6 @@
 import { Album, AlbumFormat, AlbumInput } from "../types";
 import { isHttpUrl } from "../utils/urls";
+import { toBarcode } from "./albumBarcodes";
 import { toFormat } from "./albumFormats";
 import { toYear } from "./albumYears";
 import { toTimestamp } from "./timestamps";
@@ -48,6 +49,10 @@ export function toAlbum(value: unknown): Album | undefined {
   const year = toYear(value.year);
   if (year) {
     album.year = year;
+  }
+  const barcode = toBarcode(value.barcode);
+  if (barcode) {
+    album.barcode = barcode;
   }
   if (isFilled(value.notes)) {
     album.notes = value.notes.trim();

@@ -3,12 +3,14 @@ import {
   Alert,
   Button,
   Col,
+  Flex,
   Form,
   Input,
   Modal,
   Radio,
   Row,
   Select,
+  Typography,
 } from "antd";
 import { BarcodeOutlined } from "@ant-design/icons";
 
@@ -34,6 +36,7 @@ const SCANNED_FIELDS = [
   "year",
   "format",
   "coverUrl",
+  "barcode",
 ] as const;
 
 // Up to next year, for albums that are on the way.
@@ -140,6 +143,39 @@ function ScanBarcodeButton() {
   );
 }
 
+/**
+ * The barcode the album was scanned by, which finds it when the barcode is
+ * checked. Only shown when there is one, so it can be taken off if it's wrong.
+ */
+function BarcodeField() {
+  const form = Form.useFormInstance<AlbumInput>();
+  const barcode = Form.useWatch("barcode", form);
+
+  return (
+    <>
+      <Form.Item name="barcode" hidden>
+        <Input />
+      </Form.Item>
+      {barcode && (
+        <Form.Item>
+          <Flex gap="small" align="center" wrap>
+            <Typography.Text type="secondary">
+              Barcode {barcode}
+            </Typography.Text>
+            <Button
+              type="link"
+              size="small"
+              onClick={() => form.setFieldValue("barcode", undefined)}
+            >
+              Remove
+            </Button>
+          </Flex>
+        </Form.Item>
+      )}
+    </>
+  );
+}
+
 export function AlbumFormModal({
   open,
   album,
@@ -154,6 +190,7 @@ export function AlbumFormModal({
     year,
     coverUrl,
     format,
+    barcode,
     status,
     notes,
   }: AlbumInput) => {
@@ -164,6 +201,7 @@ export function AlbumFormModal({
       year: toYear(year),
       coverUrl: coverUrl?.trim() || undefined,
       format,
+      barcode: barcode || undefined,
       status,
       notes: notes?.trim() || undefined,
     });
@@ -238,6 +276,7 @@ export function AlbumFormModal({
       <Form.Item name="status" label="Status" rules={[{ required: true }]}>
         <Radio.Group options={STATUS_OPTIONS} optionType="button" />
       </Form.Item>
+      <BarcodeField />
       <Form.Item name="notes" label="Notes">
         <Input.TextArea
           autoSize={{ minRows: 2, maxRows: 6 }}

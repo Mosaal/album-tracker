@@ -11,6 +11,7 @@ const ALBUMS: Album[] = [
     year: 2001,
     coverUrl: "https://coverartarchive.org/release-group/rg-1/front-500",
     format: "vinyl",
+    barcode: "0724352775323",
     status: "owned",
     notes: "Signed\nFirst pressing",
   },
@@ -24,9 +25,9 @@ describe("createCsv", () => {
   it("writes a header row, quotes cells that need it and keeps formulas as text", () => {
     expect(createCsv(ALBUMS)).toBe(
       "\uFEFF" +
-        "Title,Artist,Year,Format,Status,Cover URL,Notes\r\n" +
-        '"Hello, ""World""",Björk,2001,Vinyl,Owned,https://coverartarchive.org/release-group/rg-1/front-500,"Signed\nFirst pressing"\r\n' +
-        "'=,Ed Sheeran,,,Wishlisted,,\r\n",
+        "Title,Artist,Year,Format,Status,Cover URL,Notes,Barcode\r\n" +
+        '"Hello, ""World""",Björk,2001,Vinyl,Owned,https://coverartarchive.org/release-group/rg-1/front-500,"Signed\nFirst pressing",0724352775323\r\n' +
+        "'=,Ed Sheeran,,,Wishlisted,,,\r\n",
     );
   });
 });

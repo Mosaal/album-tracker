@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { Button, Empty, Flex, message, Modal } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { BarcodeOutlined, PlusOutlined } from "@ant-design/icons";
 import { createStyles } from "antd-style";
 import { albumCount, describeMusicImport } from "./albums/albumFiles";
 import { FORMAT_LABELS } from "./albums/albumFormats";
@@ -24,6 +24,7 @@ import {
   AlbumFormModal,
   AlbumView,
   AlbumViewToggle,
+  BarcodeCheckDialog,
   CoverFinderStatus,
   Layout,
   MoreActionsMenu,
@@ -34,6 +35,7 @@ import {
   SyncStatusButton,
   UpdatePrompt,
 } from "./components";
+import { BarcodeAlbum } from "./api/barcodeLookup";
 import { describeCoverSearch, estimateCoverSearch } from "./covers/coverFinder";
 import { useAlbums, useCoverFinder, useGitHubSync, useSettings } from "./hooks";
 import {
@@ -93,6 +95,7 @@ export default function App() {
   const [shownAlbumId, setShownAlbumId] = useState<string>();
   const [isAlbumPageOpen, setIsAlbumPageOpen] = useState(false);
   const shownAlbum = albums.find((album) => album.id === shownAlbumId);
+  const [isCheckingBarcodes, setIsCheckingBarcodes] = useState(false);
   // Rendered inside Layout below, so dialogs and messages pick up the theme.
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -310,6 +313,27 @@ export default function App() {
     coverFinder.find(withoutCover);
   };
 
+  const addScanned = (input: AlbumInput) => {
+    addAlbum(input);
+    messageApi.success(
+      `Added "${input.title}" ${
+        input.status === "owned" ? "to your collection" : "to your wishlist"
+      }.`,
+    );
+  };
+
+  // What the barcode says about the copy in hand is kept, unless the album
+  // already says it.
+  const markScannedOwned = (album: Album, scanned: BarcodeAlbum) => {
+    updateAlbum(album.id, {
+      ...album,
+      status: "owned",
+      format: album.format ?? scanned.format,
+      barcode: album.barcode ?? scanned.barcode,
+    });
+    messageApi.success(`Marked "${album.title}" as owned.`);
+  };
+
   const findMissingCovers = () => {
     const ids = albums.filter((album) => !album.coverUrl).map(({ id }) => id);
     const minutes = Math.round(estimateCoverSearch(ids.length) / 60_000);
@@ -369,6 +393,12 @@ export default function App() {
               onViewModeChange={(viewMode) => updateSettings({ viewMode })}
             />
             <Flex gap="16px">
+              <Button
+                icon={<BarcodeOutlined />}
+                aria-label="Check a barcode"
+                title="Check a barcode"
+                onClick={() => setIsCheckingBarcodes(true)}
+              />
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -451,6 +481,17 @@ export default function App() {
         }}
         onStatusChange={changeStatus}
         onClose={() => setIsAlbumPageOpen(false)}
+      />
+      <BarcodeCheckDialog
+        open={isCheckingBarcodes}
+        albums={albums}
+        onAdd={addScanned}
+        onMarkOwned={markScannedOwned}
+        onOpenAlbum={(album) => {
+          setIsCheckingBarcodes(false);
+          openAlbumPage(album);
+        }}
+        onClose={() => setIsCheckingBarcodes(false)}
       />
       <AlbumFormModal
         open={isFormOpen}

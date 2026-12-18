@@ -27,6 +27,10 @@ through a GitHub repository of your own.
 - **Adding by barcode:** scan the barcode on a CD or record with your phone's
   camera, or type the number under it, and MusicBrainz fills in the title,
   artist, year, format and cover.
+- **Checking in a shop:** scan album after album with the barcode button, and
+  see straight away whether each is in your collection, on your wishlist or
+  on another format, with a tap to add it or mark it owned. An album you added
+  by its barcode is found offline too.
 - **Finding them:** search by title or artist, filter by owned or wishlisted,
   format, artist and decade, and sort by title, artist, year or when you added
   them. Browse them as a grid of covers or as a list, in sections by artist,

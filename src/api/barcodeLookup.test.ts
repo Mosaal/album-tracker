@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { lookUpBarcode, toAlbumFormat, toBarcode } from "./barcodeLookup";
+import { lookUpBarcode, toAlbumFormat } from "./barcodeLookup";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -33,6 +33,7 @@ describe("lookUpBarcode", () => {
       .mockResolvedValueOnce(json({ "first-release-date": "1997-05-21" }));
 
     await expect(lookUpBarcode("724385522925")).resolves.toEqual({
+      barcode: "724385522925",
       title: "OK Computer",
       artist: "Radiohead",
       year: 1997,
@@ -80,16 +81,5 @@ describe("toAlbumFormat", () => {
     [null, undefined],
   ])("reads the medium %j as %s", (medium, expected) => {
     expect(toAlbumFormat(medium)).toBe(expected);
-  });
-});
-
-describe("toBarcode", () => {
-  it.each([
-    [" 0 724385 52292 5 ", "0724385522925"],
-    ["9-780141-036144", "9780141036144"],
-    ["1234567", undefined],
-    ["ABC123456789", undefined],
-  ])("reads %j as %s", (text, expected) => {
-    expect(toBarcode(text)).toBe(expected);
   });
 });

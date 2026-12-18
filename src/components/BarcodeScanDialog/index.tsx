@@ -11,11 +11,8 @@ import {
 } from "antd";
 import { createStyles } from "antd-style";
 
-import {
-  BarcodeAlbum,
-  lookUpBarcode,
-  toBarcode,
-} from "../../api/barcodeLookup";
+import { toBarcode } from "../../albums/albumBarcodes";
+import { BarcodeAlbum, lookUpBarcode } from "../../api/barcodeLookup";
 import { MusicBrainzError } from "../../api/musicBrainz";
 import {
   BarcodeReader,
@@ -83,10 +80,19 @@ const canUseCamera = () =>
 
 interface ScanPanelProps {
   onFound: (album: BarcodeAlbum) => void;
+  /**
+   * The album a barcode is, if it's known without looking it up, as one in
+   * the collection with that barcode is.
+   */
+  findLocally?: (barcode: string) => BarcodeAlbum | undefined;
 }
 
-/** The camera and the typed number. Mounted only while the dialog is open. */
-function ScanPanel({ onFound }: ScanPanelProps) {
+/**
+ * The camera and the typed number, which look a barcode up and say what was
+ * found. It carries on scanning, for another barcode, until it's unmounted,
+ * which stops the camera.
+ */
+export function ScanPanel({ onFound, findLocally }: ScanPanelProps) {
   const { styles } = useStyles();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState<Camera>(() =>
@@ -104,20 +110,29 @@ function ScanPanel({ onFound }: ScanPanelProps) {
   // The barcode looked up last, so one still in view isn't looked up again.
   const lastBarcodeRef = useRef<string>(null);
   const onFoundRef = useRef(onFound);
+  const findLocallyRef = useRef(findLocally);
 
   useEffect(() => {
     onFoundRef.current = onFound;
-  }, [onFound]);
+    findLocallyRef.current = findLocally;
+  }, [onFound, findLocally]);
 
   const lookUp = useCallback(async (barcode: string) => {
     controllerRef.current?.abort();
+    lastBarcodeRef.current = barcode;
+    const known = findLocallyRef.current?.(barcode);
+    if (known) {
+      setLookup({ status: "idle" });
+      onFoundRef.current(known);
+      return;
+    }
     const controller = new AbortController();
     controllerRef.current = controller;
-    lastBarcodeRef.current = barcode;
     setLookup({ status: "looking", barcode });
     try {
       const album = await lookUpBarcode(barcode, controller.signal);
       if (album) {
+        setLookup({ status: "idle" });
         onFoundRef.current(album);
       } else {
         setLookup({ status: "notFound", barcode });
