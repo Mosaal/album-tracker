@@ -1,4 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +13,12 @@ import { createCsv, readCsv } from "../../importExport/csv";
 import { createJson, readJson } from "../../importExport/json";
 import { NoMotion } from "../../test/NoMotion";
 import { Album } from "../../types";
+
+// Album pages look up their tracks, which these tests don't need.
+vi.mock("../../api/albumDetails", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getAlbumDetails: vi.fn(async () => undefined),
+}));
 
 const STORAGE_KEY = "album-tracker:albums";
 const saved = (): Album[] =>
@@ -133,5 +145,72 @@ describe("more actions menu", () => {
 
     expect(await screen.findByText(error)).toBeVisible();
     expect(saved()).toEqual(ALBUMS);
+  });
+
+  it("picks an album owned to play, and another", async () => {
+    // The first of the albums it can pick, then the last.
+    vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.99);
+    const user = renderApp(ALBUMS);
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByText("Pick something to play"));
+    const page = await screen.findByRole("dialog");
+    await waitFor(() => expect(page).toHaveTextContent("Blue Lines"));
+    await user.click(
+      within(page).getByRole("button", { name: /pick another/i }),
+    );
+
+    // Not In Rainbows, which is on the wishlist, nor Blue Lines again.
+    await waitFor(() => expect(page).toHaveTextContent("Kind of Blue"));
+  });
+
+  it("shares the wishlist as text", async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, "share", {
+      value: share,
+      configurable: true,
+    });
+    const user = renderApp(ALBUMS);
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByText("Share wishlist…"));
+
+    expect(share).toHaveBeenCalledWith({
+      title: "My wishlist",
+      text: "My wishlist: 1 album\n\nRadiohead – In Rainbows",
+    });
+    delete (navigator as { share?: unknown }).share;
+  });
+
+  it("copies the wishlist where it can't be shared", async () => {
+    const user = renderApp(ALBUMS);
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByText("Share wishlist…"));
+
+    expect(
+      await screen.findByText("Copied your wishlist, to paste anywhere."),
+    ).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(
+      "My wishlist: 1 album\n\nRadiohead – In Rainbows",
+    );
+  });
+
+  it("shows the collection's stats", async () => {
+    const user = renderApp(ALBUMS);
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByText("Collection stats…"));
+    const stats = await screen.findByRole("dialog");
+
+    expect(within(stats).getByText("on your wishlist")).toBeInTheDocument();
+    expect(
+      within(within(stats).getByRole("list", { name: "Top artists" }))
+        .getAllByRole("listitem")
+        .map((row) => row.textContent),
+    ).toEqual(["Massive Attack1", "Miles Davis1"]);
   });
 });
