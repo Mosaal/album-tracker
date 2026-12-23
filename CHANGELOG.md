@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/Mosaal/album-tracker/compare/v0.14.0...v0.15.0) (2026-12-23)
+
+
+### Features
+
+* show where to buy an album, and for how much ([#77](https://github.com/Mosaal/album-tracker/issues/77)) ([85fcef3](https://github.com/Mosaal/album-tracker/commit/85fcef3216a6799ac73dd54fc1db553ca101f0d8))
+
 ## [0.14.0](https://github.com/Mosaal/album-tracker/compare/v0.13.0...v0.14.0) (2026-12-18)
 
 
