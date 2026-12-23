@@ -58,6 +58,21 @@ export type AlbumGrouping = "none" | "artist" | "decade" | "format" | "letter";
 /** How many albums fit in each row of the grid. */
 export type GridDensity = "normal" | "compact";
 
+/** An amount of money, like 10.99 in "EUR". */
+export interface Price {
+  value: number;
+  currency: string;
+}
+
+/** A Discogs account, connected on this device to look up prices with. */
+export interface DiscogsAccount {
+  /** A personal access token, from the account's developer settings. */
+  token: string;
+  username: string;
+  /** The currency the account buys in, like "EUR", which prices are in. */
+  currency: string;
+}
+
 /** Choices saved on this device. */
 export interface Settings {
   gridDensity: GridDensity;
@@ -67,4 +82,6 @@ export interface Settings {
   viewMode: AlbumViewMode;
   sortOrder: AlbumSortOrder;
   grouping: AlbumGrouping;
+  /** The Discogs account that albums' pages show prices from, if any. */
+  discogs?: DiscogsAccount;
 }

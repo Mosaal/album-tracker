@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { findAppleMusicCover, searchAppleMusic } from "./appleMusic";
+import {
+  findAppleMusicCover,
+  findAppleMusicOffer,
+  searchAppleMusic,
+} from "./appleMusic";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -106,6 +110,15 @@ describe("searchAppleMusic", () => {
       "Apple Music's search failed with 403",
     );
   });
+
+  it("says when it's offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    await expect(searchAppleMusic("Kid A", "Radiohead")).rejects.toMatchObject({
+      reason: "offline",
+    });
+  });
 });
 
 describe("findAppleMusicCover", () => {
@@ -143,6 +156,62 @@ describe("findAppleMusicCover", () => {
 
     await expect(
       findAppleMusicCover({ title: "Kid A", artist: "Radiohead" }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+/** An album in the iTunes Store, for this price in euros, if it's sold. */
+const forSale = (
+  id: number,
+  collectionName: string,
+  collectionPrice?: number,
+) => ({
+  ...album(id, collectionName, "Radiohead", "2000-10-02T07:00:00Z"),
+  collectionPrice,
+  currency: "EUR",
+  collectionViewUrl: `https://music.apple.com/pt/album/kid-a/${id}?uo=4`,
+});
+
+describe("findAppleMusicOffer", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("gives the album's price, and opens it in the iTunes Store", async () => {
+    fetchMock.mockResolvedValue(found([forSale(1, "Kid A", 10.99)]));
+
+    await expect(
+      findAppleMusicOffer({ title: "Kid A", artist: "Radiohead" }),
+    ).resolves.toEqual({
+      price: { value: 10.99, currency: "EUR" },
+      url: "https://music.apple.com/pt/album/kid-a/1?uo=4&app=itunes",
+    });
+  });
+
+  it("skips its single, and versions that aren't for sale", async () => {
+    fetchMock.mockResolvedValue(
+      found([
+        forSale(1, "Kid A"),
+        forSale(2, "Kid A - Single", 1.29),
+        forSale(3, "Kid A (Remastered)", 9.99),
+      ]),
+    );
+
+    await expect(
+      findAppleMusicOffer({ title: "Kid A", artist: "Radiohead" }),
+    ).resolves.toMatchObject({ price: { value: 9.99 } });
+  });
+
+  it("finds nothing when the album isn't for sale", async () => {
+    fetchMock.mockResolvedValue(found([forSale(1, "Kid A")]));
+
+    await expect(
+      findAppleMusicOffer({ title: "Kid A", artist: "Radiohead" }),
     ).resolves.toBeUndefined();
   });
 });

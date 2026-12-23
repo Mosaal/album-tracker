@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   findCover,
   findCovers,
-  matchCovers,
+  matchAlbums,
   searchCovers,
   withoutEdition,
 } from "./coverArt";
@@ -186,9 +186,9 @@ const result = (
   imageUrl: `https://coverartarchive.org/release-group/${id}/front-500`,
 });
 
-describe("matchCovers", () => {
+describe("matchAlbums", () => {
   it("ignores accents, case, punctuation, the edition and a leading The", () => {
-    const matches = matchCovers(
+    const matches = matchAlbums(
       {
         title: "Sgt Peppers Lonely Hearts Club Band (Remastered)",
         artist: "Beatles",
@@ -215,13 +215,13 @@ describe("matchCovers", () => {
     ];
 
     expect(
-      matchCovers(
+      matchAlbums(
         { title: "Weezer", artist: "Weezer", year: 1994 },
         results,
       ).map(({ id }) => id),
     ).toEqual(["blue", "green", "reissue", "no-year"]);
     expect(
-      matchCovers({ title: "Weezer", artist: "Weezer" }, results).map(
+      matchAlbums({ title: "Weezer", artist: "Weezer" }, results).map(
         ({ id }) => id,
       ),
     ).toEqual(["reissue", "no-year", "blue", "green"]);
@@ -238,7 +238,7 @@ describe("matchCovers", () => {
     ];
 
     expect(
-      matchCovers(
+      matchAlbums(
         { title: "Heroes", artist: "David Bowie", year: 1978 },
         results,
       ).map(({ id }) => id),

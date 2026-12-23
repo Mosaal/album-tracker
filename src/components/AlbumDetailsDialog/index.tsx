@@ -1,5 +1,14 @@
 import { useState } from "react";
-import { Button, Flex, Modal, Skeleton, Space, Tag, Typography } from "antd";
+import {
+  Button,
+  Flex,
+  Modal,
+  Skeleton,
+  Space,
+  Tabs,
+  Tag,
+  Typography,
+} from "antd";
 import {
   AppleOutlined,
   EditOutlined,
@@ -13,8 +22,10 @@ import { createStyles } from "antd-style";
 import { FORMAT_LABELS } from "../../albums/albumFormats";
 import { AlbumDetails } from "../../api/albumDetails";
 import { withoutEdition } from "../../api/coverArt";
-import { Album } from "../../types";
+import { MusicBrainzError } from "../../api/musicBrainz";
+import { Album, DiscogsAccount } from "../../types";
 import { AlbumByline } from "../AlbumByline";
+import { AlbumOffers } from "../AlbumOffers";
 import { AlbumStatusSwitch } from "../AlbumStatusSwitch";
 import { CoverImage } from "../CoverImage";
 import { useAlbumDetails } from "./useAlbumDetails";
@@ -46,7 +57,6 @@ const useStyles = createStyles(({ token, responsive }) => ({
     objectFit: "cover",
   },
   notes: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
-  heading: { margin: 0 },
   tracks: { margin: 0, padding: 0, listStyle: "none" },
   track: {
     display: "grid",
@@ -106,9 +116,9 @@ function TrackList({ details }: { details: AlbumDetails }) {
   return (
     <Flex vertical gap="small">
       <Flex justify="space-between" align="baseline">
-        <Typography.Title level={5} className={styles.heading}>
-          Tracks
-        </Typography.Title>
+        <span className={styles.secondary}>
+          {tracks.length === 1 ? "1 track" : `${tracks.length} tracks`}
+        </span>
         {length !== undefined && length > 0 && (
           <span className={styles.secondary}>{toDuration(length)}</span>
         )}
@@ -161,10 +171,13 @@ function Tracks({ album }: { album: Album }) {
     );
   }
   if (lookup.status === "error") {
+    const isOffline =
+      lookup.error instanceof MusicBrainzError &&
+      lookup.error.reason === "offline";
     return (
       <Space wrap>
         <Typography.Text type="secondary">
-          {lookup.reason === "offline"
+          {isOffline
             ? "You're offline. The tracks show once you're connected."
             : "Couldn't reach MusicBrainz for the tracks."}
         </Typography.Text>
@@ -174,8 +187,8 @@ function Tracks({ album }: { album: Album }) {
       </Space>
     );
   }
-  return lookup.details ? (
-    <TrackList details={lookup.details} />
+  return lookup.value ? (
+    <TrackList details={lookup.value} />
   ) : (
     <Typography.Text type="secondary">
       MusicBrainz doesn't have this album's tracks.
@@ -185,11 +198,19 @@ function Tracks({ album }: { album: Album }) {
 
 interface AlbumPageProps {
   album: Album;
+  /** The Discogs account to look up prices with, if one is connected. */
+  discogs?: DiscogsAccount;
   onStatusChange: (album: Album, status: Album["status"]) => void;
+  onOpenSettings: () => void;
 }
 
 /** What the dialog shows. Mounted only while it's open. */
-function AlbumPage({ album, onStatusChange }: AlbumPageProps) {
+function AlbumPage({
+  album,
+  discogs,
+  onStatusChange,
+  onOpenSettings,
+}: AlbumPageProps) {
   const { styles } = useStyles();
   // Tracks the URL that failed, so editing in a different one tries again.
   const [failedUrl, setFailedUrl] = useState<string>();
@@ -241,7 +262,29 @@ function AlbumPage({ album, onStatusChange }: AlbumPageProps) {
           </Button>
         ))}
       </Flex>
-      <Tracks album={album} />
+      <Tabs
+        // An album on the wishlist is one to buy. Marking it owned doesn't
+        // switch tabs, and a tab is only looked up once it's shown.
+        defaultActiveKey={album.status === "wishlisted" ? "buy" : "tracks"}
+        items={[
+          {
+            key: "tracks",
+            label: "Tracks",
+            children: <Tracks album={album} />,
+          },
+          {
+            key: "buy",
+            label: "Buy",
+            children: (
+              <AlbumOffers
+                album={album}
+                discogs={discogs}
+                onOpenSettings={onOpenSettings}
+              />
+            ),
+          },
+        ]}
+      />
     </Flex>
   );
 }
@@ -250,23 +293,29 @@ interface AlbumDetailsDialogProps {
   open: boolean;
   /** The album shown, kept while the dialog closes. */
   album?: Album;
+  /** The Discogs account to look up prices with, if one is connected. */
+  discogs?: DiscogsAccount;
   onEdit: (album: Album) => void;
   onStatusChange: (album: Album, status: Album["status"]) => void;
   /** Shows another album, picked at random, when this one was. */
   onPickAnother?: () => void;
+  /** Opens the settings, over the album's page, to connect Discogs. */
+  onOpenSettings: () => void;
   onClose: () => void;
 }
 
 /**
- * An album's page: its cover, details and notes, where to listen to it, and
- * its tracks, looked up on MusicBrainz.
+ * An album's page: its cover, details and notes, where to listen to it, its
+ * tracks, looked up on MusicBrainz, and where to buy it.
  */
 export function AlbumDetailsDialog({
   open,
   album,
+  discogs,
   onEdit,
   onStatusChange,
   onPickAnother,
+  onOpenSettings,
   onClose,
 }: AlbumDetailsDialogProps) {
   return (
@@ -295,7 +344,16 @@ export function AlbumDetailsDialog({
         )
       }
     >
-      {album && <AlbumPage album={album} onStatusChange={onStatusChange} />}
+      {album && (
+        // Keyed, so another album, picked at random, opens on its own tab.
+        <AlbumPage
+          key={album.id}
+          album={album}
+          discogs={discogs}
+          onStatusChange={onStatusChange}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
     </Modal>
   );
 }
